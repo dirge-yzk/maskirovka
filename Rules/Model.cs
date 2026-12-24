@@ -34,6 +34,7 @@ public sealed class Config
     public bool LastingDecoys = true;   // 囮が前線の手前で止まり、敵に暴かれると1枚引ける。本物の部隊にも上乗せできる
     public int PlanInterval = 3;        // 作戦：このターン数ごとに、主攻の戦線を伏せて選ぶ（0なら無効）
     public bool Feints = true;          // 気配：主攻と囮の戦線だけが、相手に同じ気配を見せる（false なら全戦線に気配が出て、手がかりにならない）
+    public bool ArtilleryFirst = true;  // 準備砲撃：砲兵が前線の部隊より先に撃つ（false なら後に撃つ）
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }

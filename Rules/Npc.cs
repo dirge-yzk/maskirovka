@@ -110,8 +110,16 @@ public sealed class Npc(Brain w, int seed)
     {
         UnitType? Front(int i) => l.Cells[i].Unit is { } u ? Guess(v, u) : null;
         var (atk, def) = mine ? (Front(l.MyFront), Front(l.EnemyFront)) : (Front(l.EnemyFront), Front(l.MyFront));
+        if (mine && atk != null && def is { } shelled && Barrage(v, l)) return Data.Attack(atk.Value, null) + 0.5 + Data.Cost(shelled) / 8.0 + 0.5 * l.MyOwned + w[Brain.P.PlanRear] * Mine(l).Sum(Data.Cost);
         double hit = atk is not { } a ? 0 : def == UnitType.AntiTank && Data.IsTank(a) ? -3 : Data.Attack(a, def) * (def is { } d ? 0.5 + Data.Cost(d) / 8.0 : 1);
         return hit + 0.5 * (mine ? l.MyOwned : l.EnemyOwned) + w[Brain.P.PlanRear] * (mine ? Mine(l).Sum(Data.Cost) : EnemyCost(v, l));
+    }
+    /// <summary>味方の砲兵が、敵の前線部隊を先に倒せるか。</summary>
+    static bool Barrage(PlayerView v, LaneView l)
+    {
+        int b = l.MyFront - l.Dir;
+        return v.ArtilleryFirst && b >= 0 && b < l.Cells.Length && l.Cells[b] is { Mine: true, Unit.Type: UnitType.Artillery }
+            && l.Cells[l.EnemyFront].Unit is { Type: { } foe } e && e.Hp <= Data.Attack(UnitType.Artillery, foe);
     }
     static int EnemyCount(LaneView l) => l.Cells.Count(c => !c.Mine && c.Unit != null);
 
@@ -166,6 +174,12 @@ public sealed class Npc(Brain w, int seed)
             var l = v.Lanes[i];
             if (l.Cells[l.MyFront].Unit is not { Type: { } me }) continue;
             var foe = l.Cells[l.EnemyFront].Unit?.Type;
+            if (Barrage(v, l) && Data.Attack(me, null) > 0) // 砲兵が道を開け、前線の部隊はマスを攻撃する
+            {
+                double b = Data.Attack(me, null) + 0.5 + Data.Cost(foe!.Value) / 8.0 + 0.5 * l.MyOwned;
+                if (b > best.s) best = (b, i);
+                continue;
+            }
             if (foe == UnitType.AntiTank && Data.IsTank(me)) continue;
             double s = Data.Attack(me, foe) * (foe is { } f ? 0.5 + Data.Cost(f) / 8.0 : 1) + 0.5 * l.MyOwned;
             if (Data.Attack(me, foe) > 0 && s > best.s) best = (s, i);

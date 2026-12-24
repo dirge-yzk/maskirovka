@@ -247,6 +247,39 @@ public class RulesTests
         Assert.NotNull(g.Lanes[1].Cells[0].Unit);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ArtilleryClearsAntiTankBeforeTankAttacks(bool first)
+    {
+        var g = New();
+        g.Config.ArtilleryFirst = first;
+        Put(g, 0, 2, UnitType.MediumTank); Put(g, 0, 1, UnitType.Artillery); Put(g, 0, 4, UnitType.AntiTank); // 戦車と砲兵が同時に着く
+        End(g, 2);
+        Assert.Null(g.Lanes[0].Cells[4].Unit); // どちらの順でも砲兵が倒す
+        if (first)
+        {
+            Assert.Equal(4, g.Lanes[0].Cells[3].Unit!.Hp); // 待ち伏せを受けない
+            Assert.Equal(3, g.Lanes[0].Cells[4].Durability); // 空いたマスを戦車が削る
+        }
+        else
+        {
+            Assert.Null(g.Lanes[0].Cells[3].Unit);
+            Assert.Equal(6, g.Lanes[0].Cells[4].Durability);
+        }
+    }
+
+    [Fact]
+    public void ArtilleryWoundsTankThenLeadFinishesIt()
+    {
+        var g = New();
+        Put(g, 0, 3, UnitType.MediumTank); Put(g, 0, 2, UnitType.Artillery); Put(g, 0, 4, UnitType.MediumTank);
+        g.Lanes[0].Cells[3].Unit!.Hp = 10; // 敵の手番の反撃に耐える
+        End(g, 2);
+        Assert.Null(g.Lanes[0].Cells[4].Unit);
+        Assert.Equal(4, g.Lanes[0].Cells[4].Durability); // 残り1を倒し、余剰2がマスへ
+    }
+
     [Fact]
     public void ArtilleryFiresFromSecondRankAndStaysThere()
     {

@@ -502,12 +502,15 @@ public sealed class Game
     {
         var lane = Lanes[li];
         int front = lane.Front(s), second = front - Lane.Dir(s);
-        if (lane.Cells[front].Unit is { } me) Strike(s, lane, me);
+        if (!Config.ArtilleryFirst) Lead();
         if (lane.Owns(s, second) && lane.Cells[second].Unit is { Type: UnitType.Artillery } gun)
         {
             gun.Revealed = true; // 撃つと正体がばれる
             Strike(s, lane, gun);
         }
+        if (Config.ArtilleryFirst) Lead(); // 準備砲撃で空いたマスや、対戦車砲のいなくなった敵を攻撃できる
+
+        void Lead() { if (lane.Cells[front].Unit is { } me) Strike(s, lane, me); }
     }
 
     void Strike(Nation s, Lane lane, Unit me)
