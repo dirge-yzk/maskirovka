@@ -50,6 +50,7 @@ public sealed class PlayerView
     public required int MyPlanCoins { get; init; }    // 敵に見えている、自分の作戦費
     public required int EnemyPlanCoins { get; init; } // 敵の作戦費（賭け金と、そのターンの囮の支払いの合計）
     public required int MaxStake { get; init; }    // 0なら賭け金は無効
+    public required bool CanDeploy { get; init; }  // 1ターン目に、開戦時の伏せた部隊の戦線を選び直せる
     public required bool CanScout { get; init; }   // いま偵察できる（コインは問わない）
     public required int ScoutCost { get; init; }
     public required int EnemyMain { get; init; }   // 検証専用。通常は常に -1
@@ -77,6 +78,7 @@ public sealed class PlayerView
             MySigns = [.. p.Signs], EnemySigns = [.. g.Players[(int)foe].Signs],
             MyMain = p.Main, MyGuard = p.Guard, MyStake = p.Stake, MyPlanCoins = p.PlanCoins,
             EnemyPlanCoins = g.Config.MaxStake > 0 ? g.Players[(int)foe].PlanCoins : 0, MaxStake = g.Config.MaxStake,
+            CanDeploy = g.CanDeploy(me),
             CanScout = g.Config.ScoutCost > 0 && g.Players[(int)foe].Pending && !p.Scouted, ScoutCost = g.Config.ScoutCost,
             EnemyMain = g.Config.SeesPlans[(int)me] ? g.Players[(int)foe].Main : -1,
             Lanes = g.Lanes.Select(l => new LaneView(

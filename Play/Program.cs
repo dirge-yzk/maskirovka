@@ -60,6 +60,7 @@ void Board()
     }
     Console.WriteLine("航空: 自軍 " + string.Join("、", v.MyPlanes.Select(p => $"{Names.Of(p.Type!.Value, v.Me)}（{Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}）")) + " / 敵 " + string.Join("、", v.EnemyPlanes.GroupBy(p => p.Zone).Select(g => $"{Names.Of(g.Key)}に{g.Count()}機")));
     if (v.EnemyReports.Count > 0) Console.WriteLine($"敵の前の番の生産: {v.EnemyReports[^1].Units}体、合計{v.EnemyReports[^1].Coins}コイン");
+    if (v.CanDeploy) Console.WriteLine("開戦: 伏せた工兵、対戦車砲、中戦車の戦線を選び直せます。敵も同じ3体を伏せています");
     if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻の戦線を伏せて選べます。主攻と囮の戦線には、同じ気配が出ます");
     string Signs(bool[] s) => string.Join("、", Enumerable.Range(0, Data.Lanes).Where(i => s[i]).Select(Names.Lane)) is { Length: > 0 } t ? t : "なし";
     if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（囮かもしれません）  作戦費: {v.EnemyPlanCoins}  自分の予備: {(v.MyGuard < 0 ? "未定" : Names.Lane(v.MyGuard))}");
@@ -82,6 +83,7 @@ string Text(GameAction a) => a switch
     Plan p => $"作戦 主攻 → {(p.Main < 0 ? "なし" : Names.Lane(p.Main))}",
     Guard g => $"予備 → {Names.Lane(g.Lane)}",
     Scout s => $"偵察({match.View.ScoutCost}) → {Names.Lane(s.Lane)}の左から{s.Cell + 1}マス目",
+    Deploy d => $"配置 工兵 → {Names.Lane(d.EngineerLane)}、対戦車砲 → {Names.Lane(d.AntiTankLane)}、中戦車 → {Names.Lane(3 - d.EngineerLane - d.AntiTankLane)}",
     _ => "ターン終了"
 };
 

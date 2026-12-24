@@ -4,7 +4,7 @@ using FogFront.Rules;
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
 // 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、旧ルールに戻す
-Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), MaxStake = args.Contains("nostake") ? 0 : new Config().MaxStake, ScoutCost = args.Contains("noscout") ? 0 : new Config().ScoutCost };
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), OpeningForces = !args.Contains("noopening"), MaxStake = args.Contains("nostake") ? 0 : new Config().MaxStake, ScoutCost = args.Contains("noscout") ? 0 : new Config().ScoutCost };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {

@@ -22,6 +22,8 @@ public sealed class Config
     public bool CapitalFlak = true;    // 首都のマスは爆撃されない
     public int Reserve = 2;             // 後方基地：首都の後ろにある、奪われないマス
     public int[] Manpower = [45, 45];   // 人的資源：地上部隊を自由に作れる総数（囮は数えない）。尽きた後は1ターン1体だけ
+    public bool OpeningForces = true;   // 開戦時の部隊：前線に歩兵、その後ろに Data.OpeningRear を1体ずつ伏せる
+    public int SecondCoins = 2;         // 開戦時の部隊があるとき、後攻が1ターン目に得るコイン
     public int FuelCost = 10;           // 燃料投入：この額で、選んだ戦線をもう一度動かす（0なら無効）
     public bool Combos = true;          // 検証用：行動回数を増やすカードの有無
     public bool Offensive = true;       // 検証用：攻勢カードの有無
@@ -54,6 +56,9 @@ public static class Data
     public const int RequisitionCoins = 4;
     public const int LureDraw = 2;       // 敵の予備が囮に引っかかったとき、囮を出した側が引く枚数
     public const int AmbushDamage = 3;   // 主攻を予備に読まれたとき、先頭の部隊が受けるダメージ
+
+    /// <summary>開戦時に、3本の戦線へ1体ずつ伏せる部隊。内訳は公開で、どの戦線かは伏せる。</summary>
+    public static readonly UnitType[] OpeningRear = [UnitType.Engineer, UnitType.AntiTank, UnitType.MediumTank];
 
     public static int CoinValue(Card c) => c switch { Card.Coin1 => 1, Card.Truck => 2, Card.Factory => 3, Card.HeavyIndustry => 4, _ => 0 };
     /// <summary>何も生まない札。どれもプレイすれば破棄できる。</summary>
@@ -205,7 +210,7 @@ public sealed record GameEvent(int Turn, Nation Side, EventKind Kind, int Lane =
 
 [JsonDerivedType(typeof(PlayCard), "play"), JsonDerivedType(typeof(BuyCard), "buy"), JsonDerivedType(typeof(Produce), "produce")]
 [JsonDerivedType(typeof(ProducePlane), "plane"), JsonDerivedType(typeof(MovePlane), "moveplane"), JsonDerivedType(typeof(DigTrench), "trench")]
-[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(Scout), "scout"), JsonDerivedType(typeof(EndTurn), "end")]
+[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(Scout), "scout"), JsonDerivedType(typeof(Deploy), "deploy"), JsonDerivedType(typeof(EndTurn), "end")]
 public abstract record GameAction;
 public sealed record PlayCard(Card Card, int Lane = 0, Card? Trash = null, Card? Gain = null) : GameAction;
 public sealed record BuyCard(Card Card) : GameAction;
@@ -225,4 +230,6 @@ public sealed record Plan(int Main, int Stake = 0) : GameAction;
 public sealed record Guard(int Lane) : GameAction;
 /// <summary>偵察。敵の気配がある戦線の、伏せカードを1枚公開させる。1ターン1回。</summary>
 public sealed record Scout(int Lane, int Cell) : GameAction;
+/// <summary>1ターン目だけ、開戦時に伏せた3体の戦線を選び直す。残りの1本が中戦車になる。選ばなければ無作為のまま。</summary>
+public sealed record Deploy(int EngineerLane, int AntiTankLane) : GameAction;
 public sealed record EndTurn : GameAction;

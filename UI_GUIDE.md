@@ -47,6 +47,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 | `Plan(main, stake)` | 作戦。主攻の戦線（-1 はなし）と賭け金（0〜`View.MaxStake`）を伏せて選ぶ。`View.CanPlan` のときだけ使える。囮を作ってから選ぶと、その囮も気配を出す |
 | `Guard(lane)` | 敵の作戦への予備を伏せて選ぶ。`View.CanGuard` のときだけ使える |
 | `Scout(lane, cell)` | 偵察。敵の気配がある戦線の伏せカードを1枚公開させる。`View.CanScout` のときだけ使える。費用は `View.ScoutCost` |
+| `Deploy(engineerLane, antiTankLane)` | 1ターン目だけ、開戦時に伏せた3体の戦線を選び直す。残りの1本が中戦車。`View.CanDeploy` のときだけ使える。選ばなければ無作為のまま |
 | `EndTurn()` | 手番を終える |
 
 - `match.WhyNot(action)`: できない理由（できるなら null）。ボタンを灰色にし、理由を吹き出しに出すのに使います。
@@ -70,6 +71,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 このゲームの核は、伏せカードの推理です。次の情報は、いつでも見られるようにしてください。
 - `View.EnemyReports`: 敵がターンごとに使った、地上部隊の合計額と数（上乗せも含む）
 - `View.EnemyPurchases`: 敵が市場で得た札
+- `BornTurn` が0の伏せカードは、開戦時の部隊です。内訳は `Data.OpeningRear` の3種が1体ずつなので、まだ見ていない種類を示すと推理の助けになります。
 - 伏せカードの `BornTurn` を同じターンの `EnemyReports` と並べて見せると、「このカードは5〜8コインの何か」と考えられます。ただし上乗せがあるため、実際の価格はそれより安いこともあります。
 
 ## 演出

@@ -79,6 +79,8 @@ public sealed class Match
             for (int k = 0; k < v.MyPlanes.Length; k++)
                 for (int i = 0; i < (z == Zone.Battlefield ? Data.Lanes : 1); i++) all.Add(new MovePlane(k, z, i));
         }
+        if (v.CanDeploy)
+            all.AddRange(from e in Enumerable.Range(0, Data.Lanes) from t in Enumerable.Range(0, Data.Lanes) where e != t select new Deploy(e, t));
         if (v.CanPlan)
             for (int m = -1; m < Data.Lanes; m++) all.Add(new Plan(m));
         if (v.CanGuard)

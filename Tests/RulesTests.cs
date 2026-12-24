@@ -5,7 +5,7 @@ public class RulesTests
 {
     static Game New(int seed = 1)
     {
-        var g = new Game(new Config { Reserve = 0, MobilizationCoins = 0, Durability = 6, CapitalDurability = 12 }, seed); // 小さな盤面で確かめる
+        var g = new Game(new Config { OpeningForces = false, Reserve = 0, MobilizationCoins = 0, Durability = 6, CapitalDurability = 12 }, seed); // 小さな盤面で確かめる
         foreach (var c in g.Lanes.SelectMany(l => l.Cells)) c.Trench = false; // 塹壕は各テストで明示する
         return g;
     }
@@ -93,7 +93,7 @@ public class RulesTests
     [Fact]
     public void ReserveCellsStayOwnedAndMobilizationHelpsTheCorneredSide()
     {
-        var g = new Game(new Config(), 1);
+        var g = new Game(new Config { OpeningForces = false }, 1);
         var l = g.Lanes[0];
         Assert.Equal(12, l.Cells.Length);
         Assert.Equal(1, l.Landing(Nation.Germany, false)); // 首都の1つ後ろに届く
@@ -412,6 +412,43 @@ public class RulesTests
         Assert.Equal(spoils, g.Players[1].Bonus);
         End(g, 2);
         Assert.Equal(0, g.Players[1].Bonus); // 1回だけ
+    }
+
+    [Fact]
+    public void OpeningForcesAreHiddenAndCanBeRearrangedOnceOnTheFirstTurn()
+    {
+        var g = new Game(new Config(), 3);
+        UnitType Rear(Nation s, int lane) => g.Lanes[lane].Cells[g.Lanes[lane].Front(s) - Lane.Dir(s)].Unit!.Type;
+        foreach (var s in new[] { Nation.Germany, Nation.Soviet })
+        {
+            Assert.Equal(Data.OpeningRear.Order(), Enumerable.Range(0, 3).Select(i => Rear(s, i)).Order());
+            Assert.True(g.CanDeploy(s) == (s == g.Current));
+            foreach (var l in PlayerView.Of(g, Game.Other(s)).Lanes)
+            {
+                Assert.Equal(UnitType.Infantry, l.Cells[l.EnemyFront].Unit!.Type);
+                Assert.Null(l.Cells[l.EnemyFront + l.Dir].Unit!.Type);
+            }
+            Assert.Throws<IllegalActionException>(() => g.Apply(new Deploy(1, 1)));
+            g.Apply(new Deploy(2, 0));
+            Assert.Equal([UnitType.AntiTank, UnitType.MediumTank, UnitType.Engineer], Enumerable.Range(0, 3).Select(i => Rear(s, i)));
+            Assert.Throws<IllegalActionException>(() => g.Apply(new Deploy(0, 1)));
+            Assert.DoesNotContain(g.Log, e => e.Unit != null); // 選び直したことも、中身も公開しない
+            End(g);
+        }
+        Assert.Equal(2, g.Turn);
+        Assert.False(g.CanDeploy(Nation.Germany));
+        Assert.Equal(UnitType.MediumTank, g.Lanes[1].Cells[g.Lanes[1].Front(Nation.Germany)].Unit!.Type); // 2ターン目から動く
+    }
+
+    [Fact]
+    public void SecondPlayerStartsWithExtraCoins()
+    {
+        var g = new Game(new Config(), 3);
+        Assert.Equal(0, g.Players[0].Bonus);
+        End(g);
+        Assert.Equal(g.Config.SecondCoins, g.Players[1].Bonus);
+        End(g, 2);
+        Assert.Equal(0, g.Players[1].Bonus);
     }
 
     [Fact]

@@ -16,7 +16,7 @@ public sealed class PlayerState
     public int Main = -1, Guard = -1; // 伏せた主攻と予備（-1 はなし）
     public int Stake, PlanCoins, DecoyCoins; // 伏せた賭け金、相手に見える作戦費、このターンに囮へ払った額
     public int Spoils; // 敵の主攻を読んで得た賭け金。次の自分の手番に使える
-    public bool Scouted;
+    public bool Scouted, Deployed;
     public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
     public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
     public bool CanRecruit => Manpower > 0 || !LastLevy;
@@ -75,6 +75,17 @@ public sealed class Game
             Shuffle(p.Draw);
             DrawHand(p);
         }
+        if (config.OpeningForces)
+            foreach (var s in new[] { Nation.Germany, Nation.Soviet })
+            {
+                var rear = Data.OpeningRear.ToList();
+                Shuffle(rear);
+                for (int i = 0; i < Lanes.Length; i++)
+                {
+                    Lanes[i].Cells[Lanes[i].Front(s)].Unit = new Unit(UnitType.Infantry, 0) { Revealed = true };
+                    Lanes[i].Cells[Lanes[i].Front(s) - Lane.Dir(s)].Unit = new Unit(rear[i], 0);
+                }
+            }
         Current = config.First;
         Emit(Current, EventKind.TurnStarted);
     }
@@ -138,6 +149,7 @@ public sealed class Game
             case Plan a: DoPlan(p, a); break;
             case Guard a: DoGuard(p, a); break;
             case Scout a: DoScout(p, a); break;
+            case Deploy a: DoDeploy(p, a); break;
             case EndTurn: DoEndTurn(p); break;
             default: throw new IllegalActionException("不明な行動です");
         }
@@ -329,6 +341,19 @@ public sealed class Game
         p.Guard = a.Lane;
     }
 
+    /// <summary>開戦時の伏せた部隊が、3本とも配置されたまま残っているか。</summary>
+    public bool CanDeploy(Nation s) => Config.OpeningForces && Turn == 1 && Current == s && !Players[(int)s].Deployed
+        && Lanes.All(l => l.Cells[l.Front(s) - Lane.Dir(s)].Unit is { BornTurn: 0, Revealed: false });
+
+    void DoDeploy(PlayerState p, Deploy a)
+    {
+        Need(CanDeploy(Current), "配置は、1ターン目に部隊を動かす前に1回だけ選べます");
+        Need(a.EngineerLane >= 0 && a.EngineerLane < Lanes.Length && a.AntiTankLane >= 0 && a.AntiTankLane < Lanes.Length && a.EngineerLane != a.AntiTankLane, "戦線の指定が不正です");
+        for (int i = 0; i < Lanes.Length; i++)
+            Lanes[i].Cells[Lanes[i].Front(Current) - Lane.Dir(Current)].Unit = new Unit(i == a.EngineerLane ? UnitType.Engineer : i == a.AntiTankLane ? UnitType.AntiTank : UnitType.MediumTank, 0);
+        p.Deployed = true;
+    }
+
     void DoScout(PlayerState p, Scout a)
     {
         var foe = Other(Current);
@@ -383,7 +408,9 @@ public sealed class Game
         Current = Other(Current);
         if (Current == Config.First && ++Turn > Config.MaxTurns) { Stalemate = true; return; }
         Emit(Current, EventKind.TurnStarted);
-        AutoResolve(Current);
+        // 1ターン目は、後攻も配置を選ぶまで部隊が動かない
+        if (Config.OpeningForces && Turn == 1) Players[(int)Current].Bonus = Config.SecondCoins;
+        else AutoResolve(Current);
     }
 
     /// <summary>手番側だけが動く：航空 → 戦線ごとに 制圧 → 前進 → 攻撃 → 突破。</summary>
@@ -626,7 +653,7 @@ public sealed class Game
         }
     }
 
-    void Shuffle(List<Card> xs)
+    void Shuffle<T>(List<T> xs)
     {
         for (int i = xs.Count - 1; i > 0; i--) { int j = _rng.Next(i + 1); (xs[i], xs[j]) = (xs[j], xs[i]); }
     }

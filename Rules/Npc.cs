@@ -302,6 +302,12 @@ public sealed class Npc(Brain w, int seed)
     {
         if (u.Type is { } t) return t;
         if (w.NoDeduction) return UnitType.Infantry;
+        if (u.BornTurn == 0)
+        {
+            // 開戦時の部隊は内訳がわかっているので、まだ見ていない種類に絞れる
+            var seen = v.Lanes.SelectMany(l => l.Cells).Where(c => !c.Mine && c.Unit is { BornTurn: 0, Type: not null }).Select(c => c.Unit!.Type!.Value).ToHashSet();
+            return Data.OpeningRear.Where(t => !seen.Contains(t)).Select(t => (UnitType?)t).LastOrDefault() ?? UnitType.AntiTank;
+        }
         var r = v.EnemyReports.FirstOrDefault(r => r.Turn == u.BornTurn);
         double avg = r.Units == 0 ? 2 : (double)r.Coins / r.Units;
         return avg >= 6.5 ? UnitType.HeavyTank : avg >= 4.5 ? UnitType.MediumTank : avg >= 3.5 ? UnitType.AntiTank : avg >= 2.75 ? UnitType.Engineer : UnitType.Infantry;
