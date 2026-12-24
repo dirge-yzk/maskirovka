@@ -23,7 +23,7 @@ public sealed class Config
     public int Reserve = 2;             // 後方基地：首都の後ろにある、奪われないマス
     public int[] Manpower = [45, 45];   // 人的資源：地上部隊を自由に作れる総数（囮は数えない）。尽きた後は1ターン1体だけ
     public bool OpeningForces = true;   // 開戦時の部隊：前線に歩兵、その後ろに Data.OpeningRear を1体ずつ伏せる
-    public int SecondCoins = 2;         // 開戦時の部隊があるとき、後攻が1ターン目に得るコイン
+    public int SecondCoins = 3;         // 開戦時の部隊があるとき、後攻が1ターン目に得るコイン
     public int FuelCost = 10;           // 燃料投入：この額で、選んだ戦線をもう一度動かす（0なら無効）
     public bool Combos = true;          // 検証用：行動回数を増やすカードの有無
     public bool Offensive = true;       // 検証用：攻勢カードの有無
