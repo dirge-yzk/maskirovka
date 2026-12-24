@@ -431,7 +431,7 @@ public sealed class Npc(Brain w, int seed)
 
     GameAction? Air(PlayerView v)
     {
-        if (!v.Air || v.PlaneBuilt || v.MyPlanes.Length >= Data.MaxPlanes) return null;
+        if (!v.Air || v.FighterBuilt && v.BomberBuilt || v.MyPlanes.Length >= Data.MaxPlanes) return null;
         var fz = FighterZone(v);
         Zone foeHome = Data.Home(Game.Other(v.Me));
         bool raid = w[Brain.P.RaidHome] + _rng.NextDouble() - 0.5 > 0 && Planes(v.MyPlanes, foeHome, PlaneType.Bomber) == 0;
@@ -442,8 +442,8 @@ public sealed class Npc(Brain w, int seed)
             fighter += w[Brain.P.AirWant] * Enumerable.Range(0, Data.Lanes).Count(i => !v.MyPlanes.Any(p => p.Type == PlaneType.Fighter && p.Zone == Zone.Battlefield && p.Lane == i)) / Data.Lanes;
         double bomber = w[Brain.P.Bomber0] - w[Brain.P.BomberGap] * (EnemyFighters(v, bz) - Planes(v.MyPlanes, bz, PlaneType.Fighter)) - Planes(v.MyPlanes, bz, PlaneType.Bomber);
         bomber += w[Brain.P.BombValue] * (raid ? 2 : BombWorth(v, BombLane(v)) - Data.Cost(PlaneType.Bomber));
-        bool cf = v.Coins >= Data.Cost(PlaneType.Fighter) && !w.BanPlanes.Contains(PlaneType.Fighter) && fighter > w[Brain.P.Land];
-        bool cb = v.Coins >= Data.Cost(PlaneType.Bomber) && !w.BanPlanes.Contains(PlaneType.Bomber) && bomber > w[Brain.P.Land];
+        bool cf = !v.FighterBuilt && v.Coins >= Data.Cost(PlaneType.Fighter) && !w.BanPlanes.Contains(PlaneType.Fighter) && fighter > w[Brain.P.Land];
+        bool cb = !v.BomberBuilt && v.Coins >= Data.Cost(PlaneType.Bomber) && !w.BanPlanes.Contains(PlaneType.Bomber) && bomber > w[Brain.P.Land];
         if (cb && (!cf || bomber >= fighter)) return new ProducePlane(PlaneType.Bomber, bz, BombLane(v));
         return cf ? new ProducePlane(PlaneType.Fighter, fz, fz == Zone.Battlefield ? GuardLane(v) : 0) : null;
     }

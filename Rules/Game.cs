@@ -7,7 +7,7 @@ public sealed class PlayerState
     public List<Purchase> Purchases = [];
     public List<Aircraft> Planes = [];
     public int Spent, Bonus;
-    public bool PlaneBuilt, PlaneMoved, TrenchDug, Transferred, RailReady, DiscountReady;
+    public bool FighterBuilt, BomberBuilt, PlaneMoved, TrenchDug, Transferred, RailReady, DiscountReady;
     public bool[] ProducedInLane = new bool[Data.Lanes], DecoyInLane = new bool[Data.Lanes], Fueled = new bool[Data.Lanes];
     public int UnitCoins, UnitCount, Manpower;
     public int Actions = 1, ActionsPlayed; // 残りの行動回数と、このターンに使った枚数
@@ -255,13 +255,13 @@ public sealed class Game
     void DoProducePlane(PlayerState p, ProducePlane a)
     {
         Need(Config.Air, "航空領域は無効です");
-        Need(!p.PlaneBuilt, "航空機の生産は1ターン1機です");
+        Need(!(a.Type == PlaneType.Bomber ? p.BomberBuilt : p.FighterBuilt), "戦闘機と爆撃機は、それぞれ1ターン1機までです");
         Need(p.Planes.Count < Data.MaxPlanes, "航空機は6機までです");
         Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
         int cost = Data.Cost(a.Type);
         Pay(p, cost);
         p.Planes.Add(new Aircraft(a.Type, a.Zone, a.Lane));
-        p.PlaneBuilt = true;
+        if (a.Type == PlaneType.Bomber) p.BomberBuilt = true; else p.FighterBuilt = true;
     }
 
     void DoMovePlane(PlayerState p, MovePlane a)
@@ -401,7 +401,7 @@ public sealed class Game
         p.Hand.Clear();
         DrawHand(p);
         p.Spent = p.Bonus = p.UnitCoins = p.UnitCount = p.DecoyCoins = 0;
-        p.Scouted = p.Planned = p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
+        p.BomberBuilt = p.Scouted = p.Planned = p.LastLevy = p.FighterBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
         Array.Clear(p.ProducedInLane);
         Array.Clear(p.DecoyInLane);
         Array.Clear(p.Fueled);
@@ -517,6 +517,11 @@ public sealed class Game
             {
                 Emit(s, EventKind.BombHit, z == Zone.Battlefield ? x.Lane : -1, zone: z);
                 if (z != Zone.Battlefield) foe.Discard.Add(Card.RaidDamage);
+                else if (DecoyCell(Other(s), x.Lane) is { } dummy)
+                {
+                    dummy.Unit!.Revealed = true; // 囮が身代わりになって消える
+                    RevealFronts();
+                }
                 else if (HasTarget(s, x)) Damage(s, Lanes[x.Lane], Data.BombDamage, ranged: true);
                 Bombed?.Invoke(s, z);
             }

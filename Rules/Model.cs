@@ -51,7 +51,7 @@ public static class Data
 
     public const int ReorganizeStep = 3; // 破棄した札より、この額まで高い札を得る
     public const int MaxPlanes = 6;
-    public const int BombDamage = 3;
+    public const int BombDamage = 4;
     public const int FortifyRepair = 3;
     public const int MaxBluff = 8;
     public const int RequisitionCoins = 4;

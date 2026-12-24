@@ -503,6 +503,33 @@ public class RulesTests
     }
 
     [Fact]
+    public void DecoyTakesTheBombInsteadOfTheFront()
+    {
+        var g = New();
+        End(g);
+        Put(g, 1, 3, UnitType.MediumTank); Put(g, 1, 1, UnitType.Decoy);
+        Put(g, 2, 3, UnitType.MediumTank);
+        g.Players[1].Planes.AddRange([new(PlaneType.Bomber, Zone.Battlefield, 1), new(PlaneType.Bomber, Zone.Battlefield, 2)]);
+        End(g, 2);
+        Assert.Equal(Data.MaxHp(UnitType.MediumTank), g.Lanes[1].Cells[3].Unit!.Hp); // 囮が身代わりになった
+        Assert.Null(g.Lanes[1].Cells[1].Unit);
+        Assert.Equal(6, g.Players[0].Hand.Count);
+        Assert.Null(g.Lanes[2].Cells[3].Unit); // 囮のいない戦線では、中戦車も一撃
+        Assert.Empty(g.Players[1].Planes);
+    }
+
+    [Fact]
+    public void OneFighterAndOneBomberCanBeBuiltEachTurn()
+    {
+        var g = New();
+        Give(g, Card.HeavyIndustry, Card.HeavyIndustry, Card.HeavyIndustry);
+        g.Apply(new ProducePlane(PlaneType.Fighter, Zone.Battlefield, 0));
+        g.Apply(new ProducePlane(PlaneType.Bomber, Zone.Battlefield, 1));
+        Assert.Throws<IllegalActionException>(() => g.Apply(new ProducePlane(PlaneType.Fighter, Zone.Battlefield, 2)));
+        Assert.Throws<IllegalActionException>(() => g.Apply(new ProducePlane(PlaneType.Bomber, Zone.Battlefield, 2)));
+    }
+
+    [Fact]
     public void DogfightTradesFightersAndTheSurvivorSpotsTheRearmostCard()
     {
         var g = New();
@@ -568,11 +595,11 @@ public class RulesTests
     public void EscortedBomberGetsThroughAndRaidsAreOnePerTurn()
     {
         var g = New();
-        Put(g, 1, 4, UnitType.MediumTank);
+        Put(g, 1, 4, UnitType.HeavyTank);
         g.Players[0].Planes.AddRange([new(PlaneType.Bomber, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Bomber, Zone.SovietHome, 0), new(PlaneType.Bomber, Zone.SovietHome, 0)]);
         g.Players[1].Planes.AddRange([new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 0)]);
         End(g, 2);
-        Assert.Equal(1, g.Lanes[1].Cells[4].Unit!.Hp);
+        Assert.Equal(Data.MaxHp(UnitType.HeavyTank) - Data.BombDamage, g.Lanes[1].Cells[4].Unit!.Hp);
         Assert.Equal(1, g.Players[1].AllCards.Count(c => c == Card.RaidDamage));
         Assert.Single(g.Players[0].Planes);
         Assert.Equal(0, Assert.Single(g.Players[1].Planes).Lane); // 別の戦線の戦闘機は関わらない

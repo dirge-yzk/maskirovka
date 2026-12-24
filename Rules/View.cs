@@ -25,7 +25,8 @@ public sealed class PlayerView
     public required bool Dogfights { get; init; }
     public required bool[] MySuperiority { get; init; }    // 自分の制空権（戦線ごと）
     public required bool[] EnemySuperiority { get; init; } // 敵の制空権。そこには敵の戦闘機がいた
-    public required bool PlaneBuilt { get; init; }
+    public required bool FighterBuilt { get; init; } // 戦闘機と爆撃機は、それぞれ1ターン1機まで
+    public required bool BomberBuilt { get; init; }
     public required bool PlaneMoved { get; init; }
     public required int Actions { get; init; }
     public required bool TrenchDug { get; init; }
@@ -72,7 +73,7 @@ public sealed class PlayerView
             EnemyPurchases = g.Players[(int)foe].Purchases.ToArray(),
             MyPlanes = p.Planes.Select(x => new PlaneView(x.Type, x.Zone, x.Lane)).ToArray(),
             EnemyPlanes = g.Players[(int)foe].Planes.Select(x => new PlaneView(all ? x.Type : null, x.Zone, all ? x.Lane : -1)).ToArray(),
-            Air = g.Config.Air, Combos = g.Config.Combos, Dogfights = g.Config.Dogfights, MySuperiority = [.. p.Superior], EnemySuperiority = [.. g.Players[(int)foe].Superior], PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,
+            Air = g.Config.Air, Combos = g.Config.Combos, Dogfights = g.Config.Dogfights, MySuperiority = [.. p.Superior], EnemySuperiority = [.. g.Players[(int)foe].Superior], FighterBuilt = p.FighterBuilt, BomberBuilt = p.BomberBuilt, PlaneMoved = p.PlaneMoved,
             Actions = p.Actions, TrenchDug = p.TrenchDug, Transferred = p.Transferred,
             RailReady = p.RailReady, DiscountReady = p.DiscountReady, HasSpent = p.Spent > 0, Manpower = p.Manpower, CanRecruit = p.CanRecruit, EnemyManpower = g.Players[(int)foe].Manpower,
             ProducedInLane = (bool[])p.ProducedInLane.Clone(), DecoyInLane = [.. p.DecoyInLane], Fueled = (bool[])p.Fueled.Clone(), FuelCost = g.Config.FuelCost,

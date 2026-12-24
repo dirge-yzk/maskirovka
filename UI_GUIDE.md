@@ -38,7 +38,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 | `PlayCard(card, Lane, Trash, Gain)` | 手札の行動カードを使う。暗号解読、築城、攻勢は `Lane` が必要。再編は `Trash`（破棄する札）と `Gain`（得る札）が必要 |
 | `BuyCard(card)` | 市場の札か、常設の輸送隊を買う |
 | `Produce(type, lane, UseRail, UseDiscount, Overpay)` | 地上部隊を作る。`UseRail` は `View.RailReady`、`UseDiscount` は `View.DiscountReady` のときだけ使える。`Overpay` はどの部隊にも付けられる上乗せ額（0〜`Data.MaxBluff`） |
-| `ProducePlane(type, zone, lane)` | 航空機を作る。戦場上空なら、受け持つ戦線を選ぶ |
+| `ProducePlane(type, zone, lane)` | 航空機を作る。戦場上空なら、受け持つ戦線を選ぶ。戦闘機と爆撃機は、それぞれ1ターン1機まで（`View.FighterBuilt`、`View.BomberBuilt`） |
 | `MovePlane(index, zone, lane)` | 航空機を転属させる。`index` は `View.MyPlanes` の番号 |
 | `DigTrench(lane, cell)` | 塹壕を掘る |
 | `Transfer(fromLane, cell, toLane)` | 伏せた部隊を隣の戦線へ移す |
