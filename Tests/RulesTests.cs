@@ -253,10 +253,33 @@ public class RulesTests
         var g = New();
         Put(g, 0, 2, UnitType.Artillery); Put(g, 0, 4, UnitType.Infantry, trench: true);
         End(g, 2);
+        Assert.Equal(2, g.Lanes[0].Cells[4].Unit!.Hp); // 塹壕の歩兵にも効く
+        End(g, 4);
         Assert.Null(g.Lanes[0].Cells[4].Unit);
         Assert.Equal(UnitType.Artillery, g.Lanes[0].Cells[2].Unit!.Type);
         End(g, 2);
         Assert.Equal(6, g.Lanes[0].Cells[4].Durability); // マスは削れない
+    }
+
+    [Theory]
+    [InlineData(UnitType.AntiTank, false, 0)] // 体力1の支援部隊は倒れる
+    [InlineData(UnitType.HeavyTank, true, 0)] // 頑丈な部隊は、公開されて1ダメージ
+    [InlineData(UnitType.Decoy, false, 1)]    // 囮は消え、出した側が引く
+    public void ArtilleryAlsoHitsTheCellBehindTheFront(UnitType behind, bool survives, int drawn)
+    {
+        var g = New();
+        End(g);
+        Put(g, 0, 3, UnitType.HeavyTank); Put(g, 0, 2, behind); Put(g, 0, 5, UnitType.Artillery);
+        End(g);
+        int hand = g.Players[0].Hand.Count;
+        g.Lanes[0].Cells[2].Unit = new Unit(behind, 1);
+        End(g);
+        Assert.Equal(Data.MaxHp(UnitType.HeavyTank) - 1, g.Lanes[0].Cells[3].Unit!.Hp);
+        var hit = g.Lanes[0].Cells[2].Unit;
+        Assert.Equal(survives, hit != null);
+        if (hit != null) Assert.Equal((Data.MaxHp(behind) - 1, true), (hit.Hp, hit.Revealed));
+        Assert.Equal(5 + drawn, g.Players[0].Hand.Count);
+        Assert.Equal(5, hand);
     }
 
     [Fact]

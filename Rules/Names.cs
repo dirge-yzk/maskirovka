@@ -45,7 +45,7 @@ public static class Names
         Card.Rail => "このターンの地上部隊が首都に届く。1枚引く。行動+1",
         Card.WarProduction => $"このターンの地上部隊が{Data.WarProductionDiscount}コイン安い（最低1）",
         Card.Mobilize => "3枚引く",
-        Card.Decrypt => "1本の戦線の伏せカードをすべて見る。2枚引く。行動+1",
+        Card.Decrypt => "1本の戦線の伏せカードをすべて見る。1枚引く。行動+1",
         Card.Fortify => $"1本の戦線の前線マスを{Data.FortifyRepair}回復し、塹壕を付ける。1枚引く",
         Card.Requisition => $"{Data.RequisitionCoins}コイン",
         Card.LaborDraft => "1枚引く。行動+2",
@@ -58,7 +58,7 @@ public static class Names
         UnitType.Infantry => "安い前衛。塹壕の歩兵・工兵には効かない",
         UnitType.Engineer => "塹壕を無視し、マスを大きく削る",
         UnitType.AntiTank => "守り専用。戦車に攻撃されると先に撃つ",
-        UnitType.Artillery => "前線のすぐ後ろから撃つ。撃つと公開される",
+        UnitType.Artillery => "前線のすぐ後ろから撃ち、敵の前線とそのすぐ後ろの両方に当てる。撃つと公開される",
         UnitType.MediumTank => "戦車以外の味方を追い越す",
         UnitType.HeavyTank => "戦車以外の味方を追い越す。頑丈",
         _ => $"主攻と同じ気配を出し、敵の予備を誘う。結果が出ると消え、予備を誘い出していれば{Data.LureDraw}枚引ける"

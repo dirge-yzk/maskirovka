@@ -195,7 +195,7 @@ public sealed class Game
         if (a.Card == Card.Decrypt)
         {
             foreach (var c in Lanes[a.Lane].Cells.Where((_, i) => Lanes[a.Lane].Owns(Other(Current), i))) if (c.Unit != null) c.Unit.Revealed = true;
-            DrawTo(p, p.Hand.Count + 2);
+            DrawTo(p, p.Hand.Count + 1);
             RevealFronts();
         }
         if (a.Card == Card.Fortify)
@@ -616,7 +616,25 @@ public sealed class Game
         {
             gun.Revealed = true; // 撃つと正体がばれる
             Strike(s, lane, gun);
+            Shell(s, li);
         }
+    }
+
+    /// <summary>砲兵の着弾は、敵の前線のすぐ後ろにも届く。伏せカードなら公開され、囮なら身代わりになって消える。</summary>
+    void Shell(Nation s, int li)
+    {
+        var lane = Lanes[li];
+        int i = lane.Front(Other(s)) + Lane.Dir(s);
+        if (!lane.Owns(Other(s), i) || lane.Cells[i].Unit is not { } hit) return;
+        hit.Revealed = true;
+        if (hit.Type == UnitType.Decoy) { RevealFronts(); return; }
+        int damage = Data.Attack(UnitType.Artillery, hit.Type);
+        hit.Hp -= damage;
+        Emit(s, EventKind.UnitDamaged, li, i, hit.Type, amount: damage);
+        if (hit.Hp > 0) return;
+        lane.Cells[i].Unit = null;
+        Killed?.Invoke(s, hit.Type);
+        Emit(s, EventKind.UnitKilled, li, i, hit.Type);
     }
 
     void Strike(Nation s, Lane lane, Unit me)

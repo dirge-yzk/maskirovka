@@ -70,7 +70,7 @@ public static class Data
     {
         Card.Truck => 3, Card.Factory => 6, Card.HeavyIndustry => 9,
         Card.Reorganize => 4, Card.Rail => 3, Card.WarProduction => 4,
-        Card.Mobilize => 4, Card.Decrypt => 3, Card.Fortify => 4, Card.Requisition => 4,
+        Card.Mobilize => 4, Card.Decrypt => 2, Card.Fortify => 4, Card.Requisition => 4,
         Card.LaborDraft => 3, Card.PlannedEconomy => 5, Card.TotalWar => 5, Card.Offensive => 5,
         _ => throw new ArgumentException($"{c} は購入できません")
     };
@@ -93,7 +93,7 @@ public static class Data
         UnitType.Infantry => 1,
         UnitType.Engineer => target == null ? 3 : 1,
         UnitType.AntiTank => target is { } t && IsTank(t) ? 6 : 0, // 守り専用
-        UnitType.Artillery => 3,
+        UnitType.Artillery => 1, // 前線と、そのすぐ後ろの両方に当たる
         UnitType.Decoy => 0,
         _ => 3
     };
