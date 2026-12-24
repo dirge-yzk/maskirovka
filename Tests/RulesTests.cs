@@ -260,7 +260,7 @@ public class RulesTests
     }
 
     [Fact]
-    public void DecoyLooksExpensiveThenVanishesAtTheFront()
+    public void DecoyLooksExpensiveAndWaitsBehindTheFront()
     {
         var g = New();
         Give(g, Card.Factory, Card.Factory);
@@ -269,8 +269,69 @@ public class RulesTests
         var v = PlayerView.Of(g, Nation.Soviet);
         Assert.Equal(new SpendReport(1, 5, 1), v.EnemyReports[0]);
         Assert.Null(v.Lanes[0].Cells[0].Unit!.Type);
-        End(g, 5);
-        Assert.All(g.Lanes[0].Cells, c => Assert.Null(c.Unit));
+        End(g, 9);
+        Assert.Equal(UnitType.Decoy, g.Lanes[0].Cells[2].Unit!.Type); // 前線（3番）には出ない
+        Assert.Null(PlayerView.Of(g, Nation.Soviet).Lanes[0].Cells[2].Unit!.Type);
+    }
+
+    [Fact]
+    public void OthersPassDecoy()
+    {
+        var g = New();
+        Put(g, 0, 2, UnitType.Decoy); Put(g, 0, 1, UnitType.Infantry);
+        End(g, 4);
+        Assert.Equal(UnitType.Infantry, g.Lanes[0].Cells[3].Unit!.Type);
+        Assert.Equal(UnitType.Decoy, g.Lanes[0].Cells[2].Unit!.Type);
+    }
+
+    [Fact]
+    public void DecoyExposedByTheEnemyDrawsACardButNotWhenSelfExposed()
+    {
+        var g = New();
+        Put(g, 0, 4, UnitType.MediumTank); Put(g, 0, 2, UnitType.Decoy);
+        g.Lanes[0].Cells[3].Durability = 0;
+        End(g); // ソ連が前線を制圧し、囮が新しい前線になる
+        Assert.Null(g.Lanes[0].Cells[2].Unit);
+        Assert.Equal(6, g.Players[0].Hand.Count);
+        End(g);
+        Put(g, 1, 3, UnitType.Infantry); Put(g, 1, 2, UnitType.Decoy);
+        int hand = g.Players[0].Hand.Count;
+        g.Apply(new Relieve(1));
+        Assert.Equal(hand, g.Players[0].Hand.Count);
+        Assert.Equal([1, 0], g.Log.Where(e => e.Kind == EventKind.DecoyExposed).Select(e => e.Amount));
+    }
+
+    [Fact]
+    public void RealUnitsCanBeOverpaid()
+    {
+        var g = New();
+        Give(g, Card.Factory, Card.Factory);
+        g.Apply(new Produce(UnitType.Infantry, 0, Overpay: 4));
+        End(g);
+        Assert.Equal(new SpendReport(1, 6, 1), PlayerView.Of(g, Nation.Soviet).EnemyReports[0]);
+    }
+
+    [Theory]
+    [InlineData(0, 2, 4)] // 読まれなければ、通常と合わせて2回攻撃する
+    [InlineData(2, 5, 1)] // 読まれたら、攻撃は1回で先頭が3ダメージを受ける
+    public void MainAttackDependsOnTheEnemyGuard(int guard, int durability, int hp)
+    {
+        var g = New();
+        End(g, 4); // 3ターン目
+        Put(g, 2, 3, UnitType.MediumTank);
+        g.Lanes[2].Cells[4].Durability = 8;
+        g.Apply(new Plan(2, 0));
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(1, 1)));
+        End(g);
+        Assert.Equal(-1, PlayerView.Of(g, Nation.Soviet).EnemyMain);
+        g.Apply(new Plan(-1, guard));
+        End(g);
+        Assert.Equal(durability, g.Lanes[2].Cells[4].Durability);
+        Assert.Equal(hp, g.Lanes[2].Cells[3].Unit!.Hp);
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(1, 1))); // 4ターン目は作戦ターンではない
+        Assert.Equal(0, g.Players[0].Guard); // 後攻の主攻が済むまで、予備は残る
+        End(g);
+        Assert.Equal(-1, g.Players[0].Guard);
     }
 
     [Fact]

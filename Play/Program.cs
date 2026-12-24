@@ -27,6 +27,11 @@ while (!match.Game.Over)
         if (line == null) return;
         if (!int.TryParse(line, out int n) || n < 0 || n >= legal.Count) { Console.WriteLine("一覧の番号を入力してください"); continue; }
         act = legal[n];
+        if (act is Produce { } made && match.WhyNot(made with { Overpay = 1 }) == null)
+        {
+            Console.Write($"上乗せ額（0〜{Data.MaxBluff}、空欄なら0）> ");
+            if (int.TryParse(Console.ReadLine(), out int extra)) act = made with { Overpay = extra };
+        }
     }
     if (match.Try(act) is { } why) Console.WriteLine("できません: " + why);
     ShowEvents();
@@ -50,6 +55,8 @@ void Board()
     }
     Console.WriteLine("航空: 自軍 " + string.Join("、", v.MyPlanes.Select(p => $"{Names.Of(p.Type!.Value, v.Me)}（{Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}）")) + " / 敵 " + string.Join("、", v.EnemyPlanes.GroupBy(p => p.Zone).Select(g => $"{Names.Of(g.Key)}に{g.Count()}機")));
     if (v.EnemyReports.Count > 0) Console.WriteLine($"敵の前の番の生産: {v.EnemyReports[^1].Units}体、合計{v.EnemyReports[^1].Coins}コイン");
+    if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻と予備の戦線を伏せて選べます");
+    else if (v.MyGuard >= 0) Console.WriteLine($"伏せた作戦: 主攻 {(v.MyMain < 0 ? "なし" : Names.Lane(v.MyMain))}、予備 {Names.Lane(v.MyGuard)}");
     Console.WriteLine("市場: " + string.Join("、", v.Market.Select(c => $"{Names.Of(c)}({Data.Price(c)})")));
     Console.WriteLine("手札: " + string.Join("、", v.Hand.Select(Names.Of)));
 }
@@ -65,6 +72,7 @@ string Text(GameAction a) => a switch
     Transfer t => $"転進 {Names.Lane(t.FromLane)}の左から{t.Cell + 1}マス目 → {Names.Lane(t.ToLane)}",
     Relieve r => $"交代 {Names.Lane(r.Lane)}の前線と後続",
     FuelPush f => $"燃料投入({match.View.FuelCost}) → {Names.Lane(f.Lane)}",
+    Plan p => $"作戦 主攻 {(p.Main < 0 ? "なし" : Names.Lane(p.Main))}、予備 {Names.Lane(p.Guard)}",
     _ => "ターン終了"
 };
 
@@ -80,7 +88,9 @@ void ShowEvents()
             EventKind.CardBought => $"{s}が「{Names.Of(e.Card!.Value)}」を獲得",
             EventKind.UnitKilled => $"{Names.Lane(e.Lane)}: {s}が{foe}の{Names.Kind(e.Unit!.Value)}を撃破",
             EventKind.CellCaptured => $"{Names.Lane(e.Lane)}: {s}が1マス制圧",
-            EventKind.DecoyExposed => $"{Names.Lane(e.Lane)}: {s}の部隊は囮だった",
+            EventKind.DecoyExposed => $"{Names.Lane(e.Lane)}: {s}の部隊は囮だった{(e.Amount > 0 ? $"（{s}は{e.Amount}枚引く）" : "")}",
+            EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く",
+            EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",
             EventKind.BombHit => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃が成功",

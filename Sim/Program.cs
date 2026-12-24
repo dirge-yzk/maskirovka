@@ -3,6 +3,8 @@ using FogFront.Rules;
 
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
+// 比較用：nodecoy は囮を、noplan は作戦を、旧ルールに戻す
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {
@@ -29,11 +31,14 @@ static Result Play(Brain a, Brain b, int seed, Config c)
         if (act is BuyCard x) Count("$" + x.Card);
         if (act is DigTrench) Count("*塹壕");
         if (act is FuelPush) Count("*燃料投入");
+        if (act is Produce { Overpay: > 0, Type: not UnitType.Decoy }) Count("*本物に上乗せ");
         if (act is PlayCard { Card: Card.Offensive }) Count("*攻勢");
         if (act is Relieve) Count("*交代");
         if (act is Transfer) Count("*転進");
         g.Apply(act);
     }
+    foreach (var e in g.Log)
+        if (e.Kind is EventKind.MainAttack or EventKind.MainAttackRead or EventKind.DecoyExposed) Count("*" + e.Kind switch { EventKind.MainAttack => "主攻成功", EventKind.MainAttackRead => "主攻を読まれた", _ => e.Amount > 0 ? "囮が暴かれた" : "囮が自滅" });
     return new(g.Winner, g.Turn, first, caps, made, brink, brinkTurn, two);
 }
 
@@ -44,6 +49,7 @@ static double Rate(Brain a, Brain b, int n, int offset, Func<Config> c) => Paral
     var k = c(); k.First = (Nation)(i / 2 % 2);
     // see が付いた検証では、a 側だけ見える
     if (k.SeesThroughFog[0]) k.SeesThroughFog = [me == Nation.Germany, me == Nation.Soviet];
+    if (k.SeesPlans[0]) k.SeesPlans = [me == Nation.Germany, me == Nation.Soviet];
     var r = me == Nation.Germany ? Play(a, b, offset + i, k) : Play(b, a, offset + i, k);
     return r.Winner == null ? 0.5 : r.Winner == me ? 1 : 0;
 });
@@ -55,7 +61,8 @@ if (mode == "train")
     var pool = args.Skip(3).Where(File.Exists).Select(f => Brain.Load(File.ReadAllText(f))).Append(new()).ToList();
     bool see = args.Contains("see"), blind = args.Contains("blind"), solo = args.Contains("solo"), air = !args.Contains("noair");
     bool combos = !args.Contains("nocombo"), offensive = !args.Contains("nooff");
-    Func<Config> cfg = () => new() { Air = air, Combos = combos, Offensive = offensive, SeesThroughFog = [see, see] };
+    bool plans = args.Contains("plans"); // see と合わせると、作戦も見える
+    Func<Config> cfg = () => { var c = Fresh(); (c.Air, c.Combos, c.Offensive, c.SeesThroughFog, c.SeesPlans) = (air, combos, offensive, [see, see], [see && plans, see && plans]); return c; };
     var fixedFoe = best;
     if (blind) { best = best.Clone(); best.IgnoreEnemy = true; }
     var rng = new Random(see ? 5 : 4); var sw = Stopwatch.StartNew(); int step = 0, ok = 0, off = 1_000_000;
@@ -166,6 +173,19 @@ if (mode == "length")
     }
     return;
 }
+if (mode == "fog")
+{
+    // 見えない情報の価値：囮と作戦の有無ごとに、片方だけが見えるときの勝率と、囮を使う側の勝率
+    int m = int.Parse(args[1]);
+    foreach (var f in args.Skip(2)) foreach (var (decoy, plan) in new[] { (false, false), (true, false), (false, true), (true, true) })
+    {
+        var a = Brain.Load(File.ReadAllText(f)); var noDecoy = a.Clone(); noDecoy.BanUnits.Add(UnitType.Decoy);
+        double R(Brain x, bool units, bool plans) => 100 * Rate(x, a, m, 50_000, () => new() { LastingDecoys = decoy, PlanInterval = plan ? new Config().PlanInterval : 0, SeesThroughFog = [units, units], SeesPlans = [plans, plans] });
+        Console.WriteLine($"{Path.GetFileName(f)} 囮{(decoy ? "新" : "旧")} 作戦{(plan ? "有" : "無")}: 条件そのまま {R(a, false, false):F1}% 伏せカードが見える {R(a, true, false):F1}%" + (plan ? $" 作戦が見える {R(a, false, true):F1}%" : "") + $" 囮を使わない {R(noDecoy, false, false):F1}%");
+    }
+    Console.WriteLine($"誤差±{100 / Math.Sqrt(m):F1}");
+    return;
+}
 if (mode == "fighter")
 {
     int m = int.Parse(args[1]); var a = Brain.Load(File.ReadAllText(args[2]));
@@ -183,7 +203,7 @@ var w = Brain.Load(File.ReadAllText(args[2]));
 string Pct(double x) => $"{100 * x:F1}%";
 foreach (var f in new[] { Nation.Germany, Nation.Soviet })
 {
-    var r = ParallelEnumerable.Range(0, n).Select(i => Play(w, w, i, new Config { First = f })).ToArray();
+    var r = ParallelEnumerable.Range(0, n).Select(i => { var c = Fresh(); c.First = f; return Play(w, w, i, c); }).ToArray();
     var t = r.Where(x => x.Winner != null).Select(x => x.Turn).Order().ToArray();
     Console.WriteLine($"先攻{(f == Nation.Germany ? "独" : "ソ")}: 独 {Pct(r.Average(x => x.Winner == Nation.Germany ? 1.0 : 0))} ソ {Pct(r.Average(x => x.Winner == Nation.Soviet ? 1.0 : 0))} 膠着 {Pct(r.Average(x => x.Winner == null ? 1.0 : 0))} ターン(10/50/90%) {t[t.Length / 10]}/{t[t.Length / 2]}/{t[t.Length * 9 / 10]} 制圧 {r.Average(x => x.Caps):F0}回 先に制圧した側の勝率 {Pct(r.Where(x => x.Winner != null).Average(x => x.First == x.Winner ? 1.0 : 0))}");
     var bk = r.Where(x => x.Brink != null && x.Winner != null).ToArray();
@@ -191,14 +211,18 @@ foreach (var f in new[] { Nation.Germany, Nation.Soviet })
     if (bk.Length > 0) Console.WriteLine($"  首都寸前からの逆転率 {Back(bk)} / 1戦線だけ {Back(bk.Where(x => !x.BrinkTwo))} / 2戦線以上 {Back(bk.Where(x => x.BrinkTwo))} / 寸前から決着まで中央値 {bk.Select(x => x.Turn - x.BrinkTurn).Order().ElementAt(bk.Length / 2)}ターン");
     if (f == Nation.Germany) Console.WriteLine("  1戦あたり " + string.Join(" ", r.SelectMany(x => x.Made).GroupBy(x => x.Key).OrderByDescending(x => x.Sum(y => y.Value)).Select(x => $"{x.Key}:{x.Sum(y => y.Value) / (double)n:F1}")));
 }
-void V(string name, Action<Brain> change, bool see = false)
+void V(string name, Action<Brain> change, bool see = false, bool plans = false)
 {
     var b = w.Clone(); change(b);
-    Console.WriteLine($"  {name,-16} {Pct(Rate(b, w, n, 50_000, () => new() { SeesThroughFog = [see, see] }))}");
+    Console.WriteLine($"  {name,-16} {Pct(Rate(b, w, n, 50_000, () => { var c = Fresh(); c.SeesThroughFog = [see, see]; c.SeesPlans = [plans, plans]; return c; }))}");
 }
 Console.WriteLine($"== 片方だけ条件を変えたときの、その側の勝率（50%なら影響なし、誤差±{100 / Math.Sqrt(n):F1}）");
 V("変更なし", _ => { });
 V("霧を透視", _ => { }, true);
+V("敵の作戦を透視", _ => { }, plans: true);
+V("作戦を使わない", b => b.NoPlan = true);
+V("作戦を完全に乱数", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.P.GuardNoise] = 1000);
+V("作戦を揺らさない", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.P.GuardNoise] = 0);
 V("推理を禁止", b => b.NoDeduction = true);
 V("敵編成を無視", b => b.IgnoreEnemy = true);
 V("燃料投入禁止", b => b.NoFuel = true);

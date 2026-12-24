@@ -37,17 +37,18 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 |---|---|
 | `PlayCard(card, Lane, Trash, Gain)` | 手札の行動カードを使う。暗号解読、築城、攻勢は `Lane` が必要。再編は `Trash`（破棄する札）と `Gain`（得る札）が必要 |
 | `BuyCard(card)` | 市場の札か、常設の輸送隊を買う |
-| `Produce(type, lane, UseRail, UseDiscount, Overpay)` | 地上部隊を作る。`UseRail` は `View.RailReady`、`UseDiscount` は `View.DiscountReady` のときだけ使える。`Overpay` は囮専用（0〜`Data.MaxBluff`） |
+| `Produce(type, lane, UseRail, UseDiscount, Overpay)` | 地上部隊を作る。`UseRail` は `View.RailReady`、`UseDiscount` は `View.DiscountReady` のときだけ使える。`Overpay` はどの部隊にも付けられる上乗せ額（0〜`Data.MaxBluff`） |
 | `ProducePlane(type, zone, lane)` | 航空機を作る。戦場上空なら、受け持つ戦線を選ぶ |
 | `MovePlane(index, zone, lane)` | 航空機を転属させる。`index` は `View.MyPlanes` の番号 |
 | `DigTrench(lane, cell)` | 塹壕を掘る |
 | `Transfer(fromLane, cell, toLane)` | 伏せた部隊を隣の戦線へ移す |
 | `Relieve(lane)` | 前線とすぐ後ろの部隊を入れ替える |
 | `FuelPush(lane)` | 燃料投入。その戦線をもう一度動かす |
+| `Plan(main, guard)` | 作戦。主攻（-1 はなし）と予備の戦線を伏せて選ぶ。`View.CanPlan` のときだけ使える |
 | `EndTurn()` | 手番を終える |
 
 - `match.WhyNot(action)`: できない理由（できるなら null）。ボタンを灰色にし、理由を吹き出しに出すのに使います。
-- `match.LegalActions()`: いまできる行動の一覧。置ける場所を光らせるのに使います。囮の上乗せは0だけを挙げます。
+- `match.LegalActions()`: いまできる行動の一覧。置ける場所を光らせるのに使います。上乗せは0だけを挙げます。
 - 行動カードは、購入や生産などの**支出より前**にしか使えません。支出を始めるときに手札の行動カードが残っていれば、注意を出すと親切です。
 
 ## 盤面
@@ -57,14 +58,15 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 - `CellView.Mine` は自分の領土か、`Unit` は部隊、`Durability` は耐久、`Trench` は塹壕の有無です。
 - **`Unit.Type` が null なら、敵の伏せカードです。** `Unit.BornTurn`（作られたターン）は表示してかまいません。
 - 自分の部隊で `Unit.Revealed` が true なら、相手にも正体が見えています。印を付けると役立ちます。
+- 自分が伏せた作戦は `View.MyMain` と `View.MyGuard`、次の作戦ターンは `View.NextPlanTurn` です。敵の作戦は見えません（`EnemyMain` と `EnemyGuard` は検証用で、常に -1）。作戦を選ばずにターンを終えようとしたら、注意を出すと親切です。
 - `Landing` は新しい部隊が届くマス、`RailLanding` は鉄道輸送のときに届くマスです（-1 なら空きなし）。
 - 敵の航空機は、空域だけが見えます。機種は null、戦線は -1 です。
 
 ## 推理のための情報
 このゲームの核は、伏せカードの推理です。次の情報は、いつでも見られるようにしてください。
-- `View.EnemyReports`: 敵がターンごとに使った、地上部隊の合計額と数（囮の上乗せも含む）
+- `View.EnemyReports`: 敵がターンごとに使った、地上部隊の合計額と数（上乗せも含む）
 - `View.EnemyPurchases`: 敵が市場で得た札
-- 伏せカードの `BornTurn` を同じターンの `EnemyReports` と並べて見せると、「このカードは5〜8コインの何か」と考えられます。
+- 伏せカードの `BornTurn` を同じターンの `EnemyReports` と並べて見せると、「このカードは5〜8コインの何か」と考えられます。ただし上乗せがあるため、実際の価格はそれより安いこともあります。
 
 ## 演出
 `match.Game.Log` に、公開してよい出来事が順に追加されます。前回読んだ位置を覚えておき、その後ろを順番に再生してください。種類は `EventKind` に説明があります。

@@ -13,6 +13,8 @@ public sealed class PlayerState
     public int Actions = 1, ActionsPlayed; // 残りの行動回数と、このターンに使った枚数
     public double IncomeScale = 1;
     public bool LastLevy;
+    public int Main = -1, Guard = -1; // 伏せた作戦（-1 はなし）
+    public bool Planned;
     public bool CanRecruit => Manpower > 0 || !LastLevy;
     public int Coins => (int)(Hand.Sum(Data.CoinValue) * IncomeScale) + Bonus - Spent;
     public PlayerState Copy()
@@ -129,6 +131,7 @@ public sealed class Game
             case FuelPush a: DoFuel(p, a); break;
             case Relieve a: DoRelieve(p, a); break;
             case Transfer a: DoTransfer(p, a); break;
+            case Plan a: DoPlan(p, a); break;
             case EndTurn: DoEndTurn(p); break;
             default: throw new IllegalActionException("不明な行動です");
         }
@@ -210,7 +213,8 @@ public sealed class Game
         Need(pos >= 0, "届け先が空いていません");
         Need(a.Type == UnitType.Decoy || p.CanRecruit, "人的資源が尽きた後は1ターン1体だけです");
         int cost = Math.Max(1, Data.Cost(a.Type) - (a.UseDiscount ? Data.WarProductionDiscount : 0));
-        Need(a.Overpay >= 0 && (a.Overpay == 0 || a.Type == UnitType.Decoy) && a.Overpay <= Data.MaxBluff, "上乗せは囮だけです");
+        Need(a.Overpay == 0 || Config.LastingDecoys || a.Type == UnitType.Decoy, "上乗せは囮だけです");
+        Need(a.Overpay >= 0 && a.Overpay <= Data.MaxBluff, $"上乗せは{Data.MaxBluff}コインまでです");
         cost += a.Overpay;
         Pay(p, cost);
         if (a.Type != UnitType.Decoy)
@@ -281,6 +285,18 @@ public sealed class Game
         ResolveLane(Current, a.Lane);
     }
 
+    /// <summary>いま作戦を選べるターンか（選び終えたかは問わない）。</summary>
+    public bool IsPlanTurn => Config.PlanInterval > 0 && Turn % Config.PlanInterval == 0;
+
+    void DoPlan(PlayerState p, Plan a)
+    {
+        Need(Config.PlanInterval > 0, "作戦は無効です");
+        Need(IsPlanTurn, $"作戦は{Config.PlanInterval}ターンごとです");
+        Need(!p.Planned, "作戦はもう決めています");
+        Need(a.Main >= -1 && a.Main < Lanes.Length && a.Guard >= 0 && a.Guard < Lanes.Length, "戦線の指定が不正です");
+        (p.Main, p.Guard, p.Planned) = (a.Main, a.Guard, true);
+    }
+
     void DoRelieve(PlayerState p, Relieve a)
     {
         Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
@@ -302,7 +318,7 @@ public sealed class Game
         p.Hand.Clear();
         DrawHand(p);
         p.Spent = p.Bonus = p.UnitCoins = p.UnitCount = 0;
-        p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
+        p.Planned = p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
         Array.Clear(p.ProducedInLane);
         Array.Clear(p.Fueled);
         p.Actions = 1;
@@ -319,13 +335,39 @@ public sealed class Game
         Players[(int)s].Bonus = Config.MobilizationCoins * Lanes.Sum(l => l.Owned(s) == 1 ? 2 : l.Owned(s) == 2 ? 1 : 0);
         if (Config.Air) AirPhase(s);
         for (int li = 0; li < Lanes.Length && Winner == null; li++) ResolveLane(s, li);
+        if (Winner == null) MainAttack(s);
+    }
+
+    /// <summary>前のターンに伏せた主攻の結果。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
+    void MainAttack(Nation s)
+    {
+        if (Config.PlanInterval <= 0 || Turn <= 1 || (Turn - 1) % Config.PlanInterval != 0) return;
+        var me = Players[(int)s]; var foe = Players[1 - (int)s];
+        int main = me.Main, guard = foe.Guard;
+        me.Main = foe.Guard = -1;
+        if (main < 0) return;
+        if (main != guard)
+        {
+            Emit(s, EventKind.MainAttack, main);
+            ResolveLane(s, main);
+            return;
+        }
+        Emit(Other(s), EventKind.MainAttackRead, main);
+        var lane = Lanes[main]; int front = lane.Front(s);
+        if (lane.Cells[front].Unit is not { } lead) return;
+        lead.Hp -= Data.AmbushDamage;
+        Emit(Other(s), EventKind.UnitDamaged, main, front, lead.Type, amount: Data.AmbushDamage);
+        if (lead.Hp > 0) return;
+        lane.Cells[front].Unit = null;
+        Killed?.Invoke(Other(s), lead.Type);
+        Emit(Other(s), EventKind.UnitKilled, main, front, lead.Type);
     }
 
     void ResolveLane(Nation s, int li)
     {
         Capture(s, li);
         if (Winner != null) return;
-        Advance(s, Lanes[li]);
+        Advance(s, Lanes[li], Config.LastingDecoys);
         RevealFronts();
         Fight(s, li);
         Capture(s, li); // 突破
@@ -386,7 +428,7 @@ public sealed class Game
         return lane.Cells[lane.Front(foe)].Unit != null && !(Config.CapitalFlak && lane.Owned(foe) == 1);
     }
 
-    static void Advance(Nation s, Lane lane)
+    static void Advance(Nation s, Lane lane, bool lastingDecoys)
     {
         bool facingTank = lane.Cells[lane.Front(Other(s))].Unit is { } e && Data.IsTank(e.Type);
         int d = Lane.Dir(s), front = lane.Front(s);
@@ -395,9 +437,9 @@ public sealed class Game
         {
             var u = lane.Cells[i].Unit;
             if (u == null || moved.Contains(u)) continue;
-            if (u.Type == UnitType.Artillery && i + d == front) continue; // 砲兵は前線に出ない
+            if (i + d == front && (u.Type == UnitType.Artillery || lastingDecoys && u.Type == UnitType.Decoy)) continue; // 砲兵と囮は前線に出ない
             var ahead = lane.Cells[i + d].Unit;
-            if (ahead != null && (moved.Contains(ahead) || !CanOvertake(u, ahead, i + d == front ? null : lane.Cells[i + 2 * d].Unit, i + d == front, facingTank))) continue;
+            if (ahead != null && (moved.Contains(ahead) || !CanOvertake(u, ahead, i + d == front ? null : lane.Cells[i + 2 * d].Unit, i + d == front, facingTank, lastingDecoys))) continue;
             lane.Cells[i + d].Unit = u;
             lane.Cells[i].Unit = ahead;
             moved.Add(u);
@@ -405,10 +447,13 @@ public sealed class Game
         }
     }
 
-    /// <summary>戦車は戦車以外を追い越す。歩兵と工兵は、敵の前線が戦車でなければ対戦車砲を追い越す。砲兵は、その先へ進める部隊だけが追い越す。</summary>
-    static bool CanOvertake(Unit u, Unit ahead, Unit? beyond, bool aheadIsFront, bool facingTank)
+    /// <summary>戦車は戦車以外を追い越す。歩兵と工兵は、敵の前線が戦車でなければ対戦車砲を追い越す。砲兵は、その先へ進める部隊だけが追い越す。囮は、囮以外のすべてが追い越す。</summary>
+    static bool CanOvertake(Unit u, Unit ahead, Unit? beyond, bool aheadIsFront, bool facingTank, bool lastingDecoys)
     {
         bool tank = Data.IsTank(u.Type);
+        if (lastingDecoys && u.Type == UnitType.Decoy) return false;
+        if (lastingDecoys && ahead.Type == UnitType.Decoy) return true;
+        if (lastingDecoys && beyond?.Type == UnitType.Decoy) beyond = null; // その先の囮も追い越せる
         if (ahead.Type == UnitType.AntiTank && Data.IsFoot(u.Type)) return !facingTank;
         if (ahead.Type != UnitType.Artillery) return tank && !Data.IsTank(ahead.Type);
         if (u.Type == UnitType.Artillery) return false;
@@ -476,7 +521,10 @@ public sealed class Game
                 if (Lanes[li].Cells[i].Unit is { Type: UnitType.Decoy, Revealed: true })
                 {
                     Lanes[li].Cells[i].Unit = null; // 囮は見破られると消える
-                    Emit(Lanes[li].Owns(Nation.Germany, i) ? Nation.Germany : Nation.Soviet, EventKind.DecoyExposed, li, i, UnitType.Decoy);
+                    var owner = Lanes[li].Owns(Nation.Germany, i) ? Nation.Germany : Nation.Soviet;
+                    int drawn = Config.LastingDecoys && owner != Current ? 1 : 0; // 敵の手番に暴かれたときだけ、出した側が得をする
+                    if (drawn > 0) DrawTo(Players[(int)owner], Players[(int)owner].Hand.Count + drawn);
+                    Emit(owner, EventKind.DecoyExposed, li, i, UnitType.Decoy, amount: drawn);
                 }
     }
 

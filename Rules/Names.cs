@@ -61,6 +61,6 @@ public static class Names
         UnitType.Artillery => "前線のすぐ後ろから撃つ。撃つと公開される",
         UnitType.MediumTank => "戦車以外の味方を追い越す",
         UnitType.HeavyTank => "戦車以外の味方を追い越す。頑丈",
-        _ => "好きな額を上乗せでき、高価な部隊に見せられる。公開されると消える"
+        _ => "前線には出ず、すぐ後ろで止まる。敵に暴かれると消え、1枚引ける"
     };
 }

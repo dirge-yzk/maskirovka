@@ -19,9 +19,10 @@ dotnet run --project Sim -c Release -- report 300 npc_weights.txt           # �
 dotnet run --project Sim -c Release -- sweep 200 npc_weights.txt            # 耐久と人的資源の比較
 dotnet run --project Sim -c Release -- why 400 npc_weights.txt              # 優劣がいつ開くか
 dotnet run --project Sim -c Release -- length 300 npc_weights.txt           # 収入と燃料投入が、試合の長さに与える影響
+dotnet run --project Sim -c Release -- fog 1000 npc_weights.txt             # 伏せカード、作戦、囮の価値
 dotnet run --project Sim -c Release -- arena 200 重み1 重み2 ...             # 重みどうしの総当たり
 dotnet run --project Sim -c Release -- train 120 出力 npc_weights.txt [see|blind|solo]
 ```
-`train` は時間で打ち切るため、結果は毎回変わる。`see` は霧の透視、`blind` は敵編成の無視、`solo` は比較用（条件そのまま）。
+`train` は時間で打ち切るため、結果は毎回変わる。`see` は霧の透視、`blind` は敵編成の無視、`solo` は比較用（条件そのまま）。`report` と `train` は、`nodecoy` で囮を、`noplan` で作戦を旧ルールに戻せる。
 
 `npc_weights.txt` は `Rules` に組み込まれる。鍛え直したら上書きしてビルドし直す。
