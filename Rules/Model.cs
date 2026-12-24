@@ -77,8 +77,8 @@ public static class Data
     public static int Worth(Card c) => ForSale(c) ? Price(c) : 0;
     public static int Cost(UnitType u) => u switch
     {
-        UnitType.Decoy => 1, UnitType.Infantry => 2, UnitType.Engineer => 3, UnitType.AntiTank => 4,
-        UnitType.Artillery => 4, UnitType.MediumTank => 5, _ => 8
+        UnitType.Decoy => 1, UnitType.Infantry => 2, UnitType.Engineer => 3, UnitType.AntiTank => 3,
+        UnitType.Artillery => 5, UnitType.MediumTank => 5, _ => 8
     };
     public static int Cost(PlaneType p) => p == PlaneType.Fighter ? 2 : 3;
     public static int MaxHp(UnitType u) => u switch

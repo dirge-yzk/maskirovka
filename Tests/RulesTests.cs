@@ -217,7 +217,7 @@ public class RulesTests
         var v = PlayerView.Of(g, Nation.Soviet);
         Assert.NotNull(v.Lanes[0].Cells[0].Unit);
         Assert.Null(v.Lanes[0].Cells[0].Unit!.Type);
-        Assert.Equal(new SpendReport(1, 9, 2), v.EnemyReports[0]);
+        Assert.Equal(new SpendReport(1, Data.Cost(UnitType.AntiTank) + Data.Cost(UnitType.MediumTank), 2), v.EnemyReports[0]);
         End(g, 5);
         Assert.Equal(UnitType.MediumTank, PlayerView.Of(g, Nation.Soviet).Lanes[0].Cells[3].Unit!.Type);
     }
