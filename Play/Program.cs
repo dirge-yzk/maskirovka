@@ -99,7 +99,7 @@ void ShowEvents()
             EventKind.CellCaptured => $"{Names.Lane(e.Lane)}: {s}が1マス制圧",
             EventKind.DecoyExposed => $"{Names.Lane(e.Lane)}: {s}の部隊は囮だった{(e.Amount > 0 ? $"（{s}は{e.Amount}枚引く）" : "")}",
             EventKind.AttackSign => $"{Names.Lane(e.Lane)}: {s}の主攻の気配",
-            EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く{(e.Amount > 0 ? $"（賭け金{e.Amount}、先頭の攻撃力+{e.Amount}）" : "")}",
+            EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く{(e.Amount > 0 ? $"（賭け金{e.Amount}、先頭の攻撃力+{e.Amount * match.Game.Config.StakePower}）" : "")}",
             EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ{(e.Amount > 0 ? $"（賭け金{e.Amount}は失われた）" : "")}",
             EventKind.PlanFunded => $"{s}の作戦費は合計{e.Amount}コイン",
             EventKind.Scouted => $"{Names.Lane(e.Lane)}: {s}の偵察。{foe}の{Names.Kind(e.Unit!.Value)}を発見",

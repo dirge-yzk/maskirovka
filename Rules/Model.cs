@@ -35,6 +35,7 @@ public sealed class Config
     public int PlanInterval = 3;        // 作戦：このターン数ごとに、主攻の戦線を伏せて選ぶ（0なら無効）
     public bool Feints = true;          // 気配：主攻と囮の戦線だけが、相手に同じ気配を見せる（false なら全戦線に気配が出て、手がかりにならない）
     public int MaxStake = 3;            // 主攻の賭け金の上限（0なら無効）
+    public int StakePower = 2;          // 賭け金1コインごとに上がる攻撃力
     public int ScoutCost = 2;           // 偵察：敵の気配がある戦線の伏せカードを1枚見る（0なら無効）
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
@@ -219,7 +220,7 @@ public sealed record Transfer(int FromLane, int Cell, int ToLane) : GameAction;
 public sealed record Relieve(int Lane) : GameAction;
 /// <summary>燃料投入。コインを払い、その戦線をもう一度動かす。各戦線、1ターン1回。</summary>
 public sealed record FuelPush(int Lane) : GameAction;
-/// <summary>作戦。主攻の戦線（-1なら攻めない）を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。Stake は伏せた賭け金で、成功すると先頭の攻撃力がその分上がる。</summary>
+/// <summary>作戦。主攻の戦線（-1なら攻めない）を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。Stake は伏せた賭け金で、成功すると先頭の攻撃力が、1コインにつき Config.StakePower 上がる。</summary>
 public sealed record Plan(int Main, int Stake = 0) : GameAction;
 /// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。</summary>
 public sealed record Guard(int Lane) : GameAction;

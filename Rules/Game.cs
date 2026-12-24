@@ -213,6 +213,7 @@ public sealed class Game
         var lane = Lanes[a.Lane];
         // 囮は本物とは別に、1戦線につき1ターン1体まで作れる
         var made = Config.Feints && a.Type == UnitType.Decoy ? p.DecoyInLane : p.ProducedInLane;
+        Need(a.Type != UnitType.Decoy || !IsMain(p, a.Lane), "主攻の戦線に囮は置けません");
         Need(!made[a.Lane], "1戦線につき1ターン1体です");
         Need(!a.UseRail || p.RailReady, "鉄道輸送がありません");
         Need(!a.UseDiscount || p.DiscountReady, "戦時生産がありません");
@@ -275,6 +276,7 @@ public sealed class Game
         Need(!p.Transferred, "転進は1ターン1体です");
         Need(Math.Abs(a.FromLane - a.ToLane) == 1, "隣の戦線だけに移せます");
         Need(from.Owns(Current, a.Cell) && from.Cells[a.Cell].Unit is { Revealed: false }, "伏せた部隊だけ移せます");
+        Need(from.Cells[a.Cell].Unit!.Type != UnitType.Decoy || !IsMain(p, a.ToLane), "主攻の戦線に囮は置けません");
         Need(to.Owns(Current, a.Cell) && to.Cells[a.Cell].Unit == null, "移動先が空いていません");
         to.Cells[a.Cell].Unit = from.Cells[a.Cell].Unit;
         from.Cells[a.Cell].Unit = null;
@@ -302,6 +304,7 @@ public sealed class Game
         Need(IsPlanTurn, $"作戦は{Config.PlanInterval}ターンごとです");
         Need(!p.Planned, "作戦はもう決めています");
         Need(a.Main >= -1 && a.Main < Lanes.Length, "戦線の指定が不正です");
+        Need(!Config.Feints || a.Main < 0 || DecoyCell(Current, a.Main) == null, "囮がいる戦線は主攻に選べません");
         Need(a.Stake >= 0 && a.Stake <= Config.MaxStake, $"賭け金は{Config.MaxStake}コインまでです");
         Need(a.Stake == 0 || a.Main >= 0, "主攻なしでは賭けられません");
         Pay(p, a.Stake);
@@ -313,6 +316,9 @@ public sealed class Game
             if (p.Signs[i]) Emit(Current, EventKind.AttackSign, i);
         }
     }
+
+    /// <summary>伏せた主攻の戦線か。囮を見つけた敵が、偽の気配だと確信できるように、主攻の戦線には囮を置けない。</summary>
+    bool IsMain(PlayerState p, int lane) => Config.Feints && p.Pending && p.Main == lane;
 
     void DoGuard(PlayerState p, Guard a)
     {
@@ -388,7 +394,7 @@ public sealed class Game
         if (Winner == null) MainAttack(s);
     }
 
-    /// <summary>前のターンに伏せた主攻の結果。気配を出していた囮は、ここで役目を終えて消える（主攻の戦線に混ぜた囮も）。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
+    /// <summary>前のターンに伏せた主攻の結果。偽の気配を出していた囮は、ここで役目を終えて消える。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
     void MainAttack(Nation s)
     {
         var me = Players[(int)s]; var foe = Players[1 - (int)s];
@@ -399,10 +405,10 @@ public sealed class Game
         me.Pending = false;
         for (int i = 0; i < Lanes.Length; i++)
         {
-            if (Config.Feints && me.Signs[i] && DecoyCell(s, i) is { } fake)
+            if (Config.Feints && me.Signs[i] && i != main && DecoyCell(s, i) is { } fake)
             {
                 fake.Unit = null;
-                int drawn = main >= 0 && i != main && i == guard ? Data.LureDraw : 0; // 攻めずに囮だけを出し続けても得はしない
+                int drawn = main >= 0 && i == guard ? Data.LureDraw : 0; // 攻めずに囮だけを出し続けても得はしない
                 DrawTo(me, me.Hand.Count + drawn);
                 Emit(s, EventKind.DecoyExposed, i, Array.IndexOf(Lanes[i].Cells, fake), UnitType.Decoy, amount: drawn);
             }
@@ -412,7 +418,7 @@ public sealed class Game
         if (main != guard)
         {
             Emit(s, EventKind.MainAttack, main, amount: stake);
-            ResolveLane(s, main, stake);
+            ResolveLane(s, main, stake * Config.StakePower);
             return;
         }
         Emit(Other(s), EventKind.MainAttackRead, main, amount: stake);
@@ -426,7 +432,7 @@ public sealed class Game
         Emit(Other(s), EventKind.UnitKilled, main, front, lead.Type);
     }
 
-    /// <summary>bonus は、先頭の部隊の攻撃力に足す賭け金。</summary>
+    /// <summary>bonus は、先頭の部隊の攻撃力に足す、賭け金の効果。</summary>
     void ResolveLane(Nation s, int li, int bonus = 0)
     {
         Capture(s, li);

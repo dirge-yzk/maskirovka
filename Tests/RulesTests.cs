@@ -341,8 +341,11 @@ public class RulesTests
     {
         var g = New();
         End(g, 4);
-        Put(g, 0, 1, UnitType.Decoy); Put(g, 2, 1, UnitType.Decoy);
+        Put(g, 0, 1, UnitType.Decoy); Put(g, 2, 1, UnitType.HeavyTank);
+        Give(g, Card.Factory, Card.Factory, Card.Factory); // 後で2枚引けるだけの札を残す
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(0))); // 囮がいる戦線は主攻にできない
         g.Apply(new Plan(2));
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Produce(UnitType.Decoy, 2))); // 後から置いて偵察をだますこともできない
         End(g);
         var v = PlayerView.Of(g, Nation.Soviet);
         Assert.Equal([true, false, true], v.EnemySigns);
@@ -352,7 +355,7 @@ public class RulesTests
         if (guard >= 0) g.Apply(new Guard(guard));
         End(g);
         Assert.DoesNotContain(g.Lanes[0].Cells, c => c.Unit != null);                      // 偽の気配を出した囮は消える
-        Assert.DoesNotContain(g.Lanes[2].Cells, c => c.Unit != null);                      // 主攻の戦線に混ぜた囮も消える
+        Assert.Contains(g.Lanes[2].Cells, c => c.Unit?.Type == UnitType.HeavyTank);
         Assert.Equal(hand + drawn, g.Players[0].Hand.Count);
         Assert.All(PlayerView.Of(g, Nation.Germany).MySigns, Assert.False);
     }
@@ -387,7 +390,7 @@ public class RulesTests
     }
 
     [Theory]
-    [InlineData(-1, 9 - 3 - (3 + 2))] // 通常の攻撃3と、主攻の攻撃3に賭け金2
+    [InlineData(-1, 9 - 3 - (3 + 2))] // 通常の攻撃3と、主攻の攻撃3に賭け金1の効果2
     [InlineData(2, 9 - 3)]            // 読まれたら賭け金は失われる
     public void StakeStrengthensOnlyASuccessfulMainAttack(int guard, int durability)
     {
@@ -398,14 +401,14 @@ public class RulesTests
         Give(g, Card.Factory);
         Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(2, 4)));
         Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(-1, 1)));
-        g.Apply(new Plan(2, 2));
-        Assert.Equal(1, g.Players[0].Coins);
+        g.Apply(new Plan(2, 1));
+        Assert.Equal(2, g.Players[0].Coins);
         End(g);
         if (guard >= 0) g.Apply(new Guard(guard));
         End(g);
         Assert.Equal(durability, g.Lanes[2].Cells[4].Durability);
         Assert.Equal(0, g.Players[0].Stake);
-        Assert.Equal(2, g.Log.Last(e => e.Kind is EventKind.MainAttack or EventKind.MainAttackRead).Amount);
+        Assert.Equal(1, g.Log.Last(e => e.Kind is EventKind.MainAttack or EventKind.MainAttackRead).Amount);
     }
 
     [Fact]
