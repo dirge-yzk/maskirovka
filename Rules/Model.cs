@@ -226,7 +226,7 @@ public sealed record Transfer(int FromLane, int Cell, int ToLane) : GameAction;
 public sealed record Relieve(int Lane) : GameAction;
 /// <summary>燃料投入。コインを払い、その戦線をもう一度動かす。各戦線、1ターン1回。</summary>
 public sealed record FuelPush(int Lane) : GameAction;
-/// <summary>作戦。主攻の戦線（-1なら攻めない）を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。Stake は伏せた賭け金で、成功すると1コインにつき、その戦線がさらに1回動く。読まれると相手のコインになる。</summary>
+/// <summary>作戦。主攻の戦線（-1なら攻めない）を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。Stake は伏せた賭け金で、成功すると1コインにつき、その戦線がさらに1回動き、賭け金も戻る。読まれると相手のコインになるが、受けるダメージが1コインにつき1減る。</summary>
 public sealed record Plan(int Main, int Stake = 0) : GameAction;
 /// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。</summary>
 public sealed record Guard(int Lane) : GameAction;

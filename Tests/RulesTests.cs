@@ -390,9 +390,9 @@ public class RulesTests
     }
 
     [Theory]
-    [InlineData(-1, 20 - 3 - 3 * 3, 0)] // 通常の攻撃と、主攻の1回に賭け金2の2回
-    [InlineData(2, 20 - 3, 2)]          // 読まれたら賭け金は相手のものになる
-    public void StakeRepeatsTheMainAttackOrGoesToTheReader(int guard, int durability, int spoils)
+    [InlineData(-1, 20 - 3 - 3 * 3, 0, 2, 6)] // 通常の攻撃と、主攻の1回に賭け金2の2回。賭け金は戻る
+    [InlineData(2, 20 - 3, 2, 0, 5)]          // 読まれたら賭け金は相手のものになり、反撃は3から1に減る
+    public void StakeRepeatsTheMainAttackOrGoesToTheReader(int guard, int durability, int spoils, int refund, int hp)
     {
         var g = New();
         End(g, 4);
@@ -407,6 +407,8 @@ public class RulesTests
         if (guard >= 0) g.Apply(new Guard(guard));
         End(g);
         Assert.Equal(durability, g.Lanes[2].Cells[4].Durability);
+        Assert.Equal(refund, g.Players[0].Bonus);
+        Assert.Equal(hp, g.Lanes[2].Cells[3].Unit!.Hp);
         Assert.Equal(0, g.Players[0].Stake);
         End(g);
         Assert.Equal(spoils, g.Players[1].Bonus);

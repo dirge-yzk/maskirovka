@@ -449,6 +449,7 @@ public sealed class Game
         if (main != guard)
         {
             Emit(s, EventKind.MainAttack, main, amount: stake);
+            me.Bonus += stake; // 賭け金は戻り、この手番に使える
             for (int k = 0; k <= stake && Winner == null; k++) ResolveLane(s, main); // 賭け金の分だけ、さらに動く
             return;
         }
@@ -456,8 +457,10 @@ public sealed class Game
         Emit(Other(s), EventKind.MainAttackRead, main, amount: stake);
         var lane = Lanes[main]; int front = lane.Front(s);
         if (lane.Cells[front].Unit is not { } lead) return;
-        lead.Hp -= Data.AmbushDamage;
-        Emit(Other(s), EventKind.UnitDamaged, main, front, lead.Type, amount: Data.AmbushDamage);
+        int damage = Data.AmbushDamage - stake; // 賭け金の分だけ備えがある
+        if (damage <= 0) return;
+        lead.Hp -= damage;
+        Emit(Other(s), EventKind.UnitDamaged, main, front, lead.Type, amount: damage);
         if (lead.Hp > 0) return;
         lane.Cells[front].Unit = null;
         Killed?.Invoke(Other(s), lead.Type);
