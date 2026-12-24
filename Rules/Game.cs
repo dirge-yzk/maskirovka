@@ -8,13 +8,14 @@ public sealed class PlayerState
     public List<Aircraft> Planes = [];
     public int Spent, Bonus;
     public bool PlaneBuilt, PlaneMoved, TrenchDug, Transferred, RailReady, DiscountReady;
-    public bool[] ProducedInLane = new bool[Data.Lanes], Fueled = new bool[Data.Lanes];
+    public bool[] ProducedInLane = new bool[Data.Lanes], DecoyInLane = new bool[Data.Lanes], Fueled = new bool[Data.Lanes];
     public int UnitCoins, UnitCount, Manpower;
     public int Actions = 1, ActionsPlayed; // 残りの行動回数と、このターンに使った枚数
     public double IncomeScale = 1;
     public bool LastLevy;
-    public int Main = -1, Guard = -1; // 伏せた作戦（-1 はなし）
-    public bool Planned;
+    public int Main = -1, Guard = -1; // 伏せた主攻と予備（-1 はなし）
+    public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
+    public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
     public bool CanRecruit => Manpower > 0 || !LastLevy;
     public int Coins => (int)(Hand.Sum(Data.CoinValue) * IncomeScale) + Bonus - Spent;
     public PlayerState Copy()
@@ -23,7 +24,7 @@ public sealed class PlayerState
         c.Draw = [.. Draw]; c.Hand = [.. Hand]; c.Discard = [.. Discard]; c.InPlay = [.. InPlay];
         c.Reports = [.. Reports]; c.Purchases = [.. Purchases];
         c.Planes = Planes.Select(p => new Aircraft(p.Type, p.Zone, p.Lane)).ToList();
-        c.ProducedInLane = [.. ProducedInLane]; c.Fueled = [.. Fueled];
+        c.ProducedInLane = [.. ProducedInLane]; c.DecoyInLane = [.. DecoyInLane]; c.Fueled = [.. Fueled]; c.Signs = [.. Signs];
         return c;
     }
     public IEnumerable<Card> AllCards => Draw.Concat(Hand).Concat(Discard).Concat(InPlay);
@@ -132,6 +133,7 @@ public sealed class Game
             case Relieve a: DoRelieve(p, a); break;
             case Transfer a: DoTransfer(p, a); break;
             case Plan a: DoPlan(p, a); break;
+            case Guard a: DoGuard(p, a); break;
             case EndTurn: DoEndTurn(p); break;
             default: throw new IllegalActionException("不明な行動です");
         }
@@ -206,7 +208,9 @@ public sealed class Game
     {
         Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
         var lane = Lanes[a.Lane];
-        Need(!p.ProducedInLane[a.Lane], "1戦線につき1ターン1体です");
+        // 囮は本物とは別に、1戦線につき1ターン1体まで作れる
+        var made = Config.Feints && a.Type == UnitType.Decoy ? p.DecoyInLane : p.ProducedInLane;
+        Need(!made[a.Lane], "1戦線につき1ターン1体です");
         Need(!a.UseRail || p.RailReady, "鉄道輸送がありません");
         Need(!a.UseDiscount || p.DiscountReady, "戦時生産がありません");
         int pos = lane.Landing(Current, a.UseRail);
@@ -222,7 +226,7 @@ public sealed class Game
             if (p.Manpower > 0) p.Manpower--; else p.LastLevy = true;
         }
         lane.Cells[pos].Unit = new Unit(a.Type, Turn);
-        p.ProducedInLane[a.Lane] = true;
+        made[a.Lane] = true;
         p.UnitCoins += cost;
         p.UnitCount++;
         RevealFronts();
@@ -293,8 +297,29 @@ public sealed class Game
         Need(Config.PlanInterval > 0, "作戦は無効です");
         Need(IsPlanTurn, $"作戦は{Config.PlanInterval}ターンごとです");
         Need(!p.Planned, "作戦はもう決めています");
-        Need(a.Main >= -1 && a.Main < Lanes.Length && a.Guard >= 0 && a.Guard < Lanes.Length, "戦線の指定が不正です");
-        (p.Main, p.Guard, p.Planned) = (a.Main, a.Guard, true);
+        Need(a.Main >= -1 && a.Main < Lanes.Length, "戦線の指定が不正です");
+        (p.Main, p.Planned, p.Pending) = (a.Main, true, true);
+        for (int i = 0; i < Lanes.Length; i++)
+        {
+            p.Signs[i] = !Config.Feints || i == a.Main || DecoyCell(Current, i) != null;
+            if (p.Signs[i]) Emit(Current, EventKind.AttackSign, i);
+        }
+    }
+
+    void DoGuard(PlayerState p, Guard a)
+    {
+        Need(Players[1 - (int)Current].Pending, "敵の作戦がありません");
+        Need(p.Guard < 0, "予備はもう決めています");
+        Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
+        p.Guard = a.Lane;
+    }
+
+    /// <summary>その戦線で、最も前線に近い自分の囮がいるマス。</summary>
+    Cell? DecoyCell(Nation s, int li)
+    {
+        var l = Lanes[li];
+        for (int i = l.Front(s); l.Owns(s, i); i -= Lane.Dir(s)) if (l.Cells[i].Unit?.Type == UnitType.Decoy) return l.Cells[i];
+        return null;
     }
 
     void DoRelieve(PlayerState p, Relieve a)
@@ -320,6 +345,7 @@ public sealed class Game
         p.Spent = p.Bonus = p.UnitCoins = p.UnitCount = 0;
         p.Planned = p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
         Array.Clear(p.ProducedInLane);
+        Array.Clear(p.DecoyInLane);
         Array.Clear(p.Fueled);
         p.Actions = 1;
         p.ActionsPlayed = 0;
@@ -338,13 +364,25 @@ public sealed class Game
         if (Winner == null) MainAttack(s);
     }
 
-    /// <summary>前のターンに伏せた主攻の結果。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
+    /// <summary>前のターンに伏せた主攻の結果。偽の気配を出していた囮は、ここで役目を終えて消える。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
     void MainAttack(Nation s)
     {
-        if (Config.PlanInterval <= 0 || Turn <= 1 || (Turn - 1) % Config.PlanInterval != 0) return;
         var me = Players[(int)s]; var foe = Players[1 - (int)s];
+        if (!me.Pending) return;
         int main = me.Main, guard = foe.Guard;
         me.Main = foe.Guard = -1;
+        me.Pending = false;
+        for (int i = 0; i < Lanes.Length; i++)
+        {
+            if (Config.Feints && me.Signs[i] && i != main && DecoyCell(s, i) is { } fake)
+            {
+                fake.Unit = null;
+                int drawn = main >= 0 && i == guard ? Data.LureDraw : 0; // 攻めずに囮だけを出し続けても得はしない
+                DrawTo(me, me.Hand.Count + drawn);
+                Emit(s, EventKind.DecoyExposed, i, Array.IndexOf(Lanes[i].Cells, fake), UnitType.Decoy, amount: drawn);
+            }
+            me.Signs[i] = false;
+        }
         if (main < 0) return;
         if (main != guard)
         {

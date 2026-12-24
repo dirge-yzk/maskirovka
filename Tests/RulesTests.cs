@@ -320,18 +320,70 @@ public class RulesTests
         End(g, 4); // 3ターン目
         Put(g, 2, 3, UnitType.MediumTank);
         g.Lanes[2].Cells[4].Durability = 8;
-        g.Apply(new Plan(2, 0));
-        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(1, 1)));
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Guard(0))); // 敵の作戦がまだない
+        g.Apply(new Plan(2));
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(1)));
         End(g);
         Assert.Equal(-1, PlayerView.Of(g, Nation.Soviet).EnemyMain);
-        g.Apply(new Plan(-1, guard));
+        g.Apply(new Guard(guard));
         End(g);
         Assert.Equal(durability, g.Lanes[2].Cells[4].Durability);
         Assert.Equal(hp, g.Lanes[2].Cells[3].Unit!.Hp);
-        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(1, 1))); // 4ターン目は作戦ターンではない
-        Assert.Equal(0, g.Players[0].Guard); // 後攻の主攻が済むまで、予備は残る
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(1))); // 4ターン目は作戦ターンではない
+        Assert.Equal(-1, g.Players[1].Guard);
+    }
+
+    [Theory]
+    [InlineData(-1, 0)] // 予備を置かない
+    [InlineData(2, 0)]  // 主攻を読む
+    [InlineData(0, 2)]  // 囮に引っかかる
+    public void DecoysShowTheSameSignAsTheMainAttackAndAreSpent(int guard, int drawn)
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 0, 1, UnitType.Decoy); Put(g, 2, 1, UnitType.Decoy);
+        g.Apply(new Plan(2));
         End(g);
-        Assert.Equal(-1, g.Players[0].Guard);
+        var v = PlayerView.Of(g, Nation.Soviet);
+        Assert.Equal([true, false, true], v.EnemySigns);
+        Assert.Equal(-1, v.EnemyMain);
+        Assert.DoesNotContain(g.Log, e => e.Kind == EventKind.AttackSign && e.Unit != null);
+        int hand = g.Players[0].Hand.Count;
+        if (guard >= 0) g.Apply(new Guard(guard));
+        End(g);
+        Assert.DoesNotContain(g.Lanes[0].Cells, c => c.Unit != null);                      // 偽の気配を出した囮は消える
+        Assert.Contains(g.Lanes[2].Cells, c => c.Unit?.Type == UnitType.Decoy);             // 主攻の戦線の囮は残る
+        Assert.Equal(hand + drawn, g.Players[0].Hand.Count);
+        Assert.All(PlayerView.Of(g, Nation.Germany).MySigns, Assert.False);
+    }
+
+    [Fact]
+    public void FeintWithoutAMainAttackDrawsNothing()
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 0, 1, UnitType.Decoy);
+        g.Apply(new Plan(-1));
+        End(g);
+        Assert.Equal([true, false, false], PlayerView.Of(g, Nation.Soviet).EnemySigns);
+        g.Apply(new Guard(0));
+        int hand = g.Players[0].Hand.Count;
+        End(g);
+        Assert.Equal(hand, g.Players[0].Hand.Count);
+        Assert.DoesNotContain(g.Log, e => e.Kind is EventKind.MainAttack or EventKind.MainAttackRead);
+    }
+
+    [Fact]
+    public void SecondPlayersMainAttackCanBeGuardedAfterSeeingTheSigns()
+    {
+        var g = New();
+        End(g, 5); // 3ターン目、ソ連
+        g.Apply(new Plan(1));
+        End(g);
+        Assert.Equal([false, true, false], PlayerView.Of(g, Nation.Germany).EnemySigns);
+        g.Apply(new Guard(1));
+        End(g);
+        Assert.Contains(g.Log, e => e.Kind == EventKind.MainAttackRead && e.Side == Nation.Germany && e.Lane == 1);
     }
 
     [Fact]

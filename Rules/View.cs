@@ -34,15 +34,19 @@ public sealed class PlayerView
     public required int EnemyManpower { get; init; }
     public required bool HasSpent { get; init; }
     public required bool[] ProducedInLane { get; init; }
+    public required bool[] DecoyInLane { get; init; } // 囮の枠（Feints のとき、本物とは別枠）
     public required bool[] Fueled { get; init; }
     public required int FuelCost { get; init; } // 0なら無効
     public required bool LastingDecoys { get; init; }
     public required bool CanPlan { get; init; }    // いま作戦を選べる
     public required int NextPlanTurn { get; init; } // 次（いまを含む）の作戦ターン。無効なら 0
+    public required bool CanGuard { get; init; }   // 敵の作戦が結果待ちで、まだ予備を選んでいない
+    public required bool Feints { get; init; }
+    public required bool[] MySigns { get; init; }    // 敵に見えている、自分の気配（戦線ごと）
+    public required bool[] EnemySigns { get; init; } // 敵の気配（戦線ごと）。主攻か囮のどちらか
     public required int MyMain { get; init; }      // 伏せた主攻の戦線（-1 はなし）
     public required int MyGuard { get; init; }     // 伏せた予備の戦線（-1 はなし）
     public required int EnemyMain { get; init; }   // 検証専用。通常は常に -1
-    public required int EnemyGuard { get; init; }  // 検証専用。通常は常に -1
 
     public static PlayerView Of(Game g, Nation me)
     {
@@ -60,12 +64,13 @@ public sealed class PlayerView
             Air = g.Config.Air, Combos = g.Config.Combos, PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,
             Actions = p.Actions, TrenchDug = p.TrenchDug, Transferred = p.Transferred,
             RailReady = p.RailReady, DiscountReady = p.DiscountReady, HasSpent = p.Spent > 0, Manpower = p.Manpower, CanRecruit = p.CanRecruit, EnemyManpower = g.Players[(int)foe].Manpower,
-            ProducedInLane = (bool[])p.ProducedInLane.Clone(), Fueled = (bool[])p.Fueled.Clone(), FuelCost = g.Config.FuelCost,
+            ProducedInLane = (bool[])p.ProducedInLane.Clone(), DecoyInLane = [.. p.DecoyInLane], Fueled = (bool[])p.Fueled.Clone(), FuelCost = g.Config.FuelCost,
             LastingDecoys = g.Config.LastingDecoys, CanPlan = g.IsPlanTurn && !p.Planned,
             NextPlanTurn = g.Config.PlanInterval > 0 ? (g.Turn + g.Config.PlanInterval - 1) / g.Config.PlanInterval * g.Config.PlanInterval : 0,
+            CanGuard = g.Players[(int)foe].Pending && p.Guard < 0, Feints = g.Config.Feints,
+            MySigns = [.. p.Signs], EnemySigns = [.. g.Players[(int)foe].Signs],
             MyMain = p.Main, MyGuard = p.Guard,
             EnemyMain = g.Config.SeesPlans[(int)me] ? g.Players[(int)foe].Main : -1,
-            EnemyGuard = g.Config.SeesPlans[(int)me] ? g.Players[(int)foe].Guard : -1,
             Lanes = g.Lanes.Select(l => new LaneView(
                 l.Cells.Select((c, i) =>
                 {

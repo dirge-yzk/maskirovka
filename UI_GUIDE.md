@@ -44,7 +44,8 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 | `Transfer(fromLane, cell, toLane)` | 伏せた部隊を隣の戦線へ移す |
 | `Relieve(lane)` | 前線とすぐ後ろの部隊を入れ替える |
 | `FuelPush(lane)` | 燃料投入。その戦線をもう一度動かす |
-| `Plan(main, guard)` | 作戦。主攻（-1 はなし）と予備の戦線を伏せて選ぶ。`View.CanPlan` のときだけ使える |
+| `Plan(main)` | 作戦。主攻の戦線（-1 はなし）を伏せて選ぶ。`View.CanPlan` のときだけ使える。囮を作ってから選ぶと、その囮も気配を出す |
+| `Guard(lane)` | 敵の作戦への予備を伏せて選ぶ。`View.CanGuard` のときだけ使える |
 | `EndTurn()` | 手番を終える |
 
 - `match.WhyNot(action)`: できない理由（できるなら null）。ボタンを灰色にし、理由を吹き出しに出すのに使います。
@@ -58,7 +59,8 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 - `CellView.Mine` は自分の領土か、`Unit` は部隊、`Durability` は耐久、`Trench` は塹壕の有無です。
 - **`Unit.Type` が null なら、敵の伏せカードです。** `Unit.BornTurn`（作られたターン）は表示してかまいません。
 - 自分の部隊で `Unit.Revealed` が true なら、相手にも正体が見えています。印を付けると役立ちます。
-- 自分が伏せた作戦は `View.MyMain` と `View.MyGuard`、次の作戦ターンは `View.NextPlanTurn` です。敵の作戦は見えません（`EnemyMain` と `EnemyGuard` は検証用で、常に -1）。作戦を選ばずにターンを終えようとしたら、注意を出すと親切です。
+- 敵の気配は `View.EnemySigns`、敵に見えている自分の気配は `View.MySigns` です（どちらも戦線ごと）。気配は主攻か囮のどちらかで、区別できないことがこのゲームの山場なので、目立たせてください。
+- 自分が伏せた主攻と予備は `View.MyMain` と `View.MyGuard`、次の作戦ターンは `View.NextPlanTurn` です。敵の主攻は見えません（`EnemyMain` は検証用で、常に -1）。作戦や予備を選ばずにターンを終えようとしたら、注意を出すと親切です。
 - `Landing` は新しい部隊が届くマス、`RailLanding` は鉄道輸送のときに届くマスです（-1 なら空きなし）。
 - 敵の航空機は、空域だけが見えます。機種は null、戦線は -1 です。
 

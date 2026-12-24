@@ -3,8 +3,8 @@ using FogFront.Rules;
 
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
-// 比較用：nodecoy は囮を、noplan は作戦を、旧ルールに戻す
-Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval };
+// 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、旧ルールに戻す
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint") };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {
@@ -35,10 +35,11 @@ static Result Play(Brain a, Brain b, int seed, Config c)
         if (act is PlayCard { Card: Card.Offensive }) Count("*攻勢");
         if (act is Relieve) Count("*交代");
         if (act is Transfer) Count("*転進");
+        if (act is Plan { Main: < 0 }) Count("*主攻なし");
         g.Apply(act);
     }
     foreach (var e in g.Log)
-        if (e.Kind is EventKind.MainAttack or EventKind.MainAttackRead or EventKind.DecoyExposed) Count("*" + e.Kind switch { EventKind.MainAttack => "主攻成功", EventKind.MainAttackRead => "主攻を読まれた", _ => e.Amount > 0 ? "囮が暴かれた" : "囮が自滅" });
+        if (e.Kind is EventKind.MainAttack or EventKind.MainAttackRead or EventKind.DecoyExposed) Count("*" + e.Kind switch { EventKind.MainAttack => "主攻成功", EventKind.MainAttackRead => "主攻を読まれた", _ => e.Amount == Data.LureDraw ? "囮が予備を誘った" : e.Amount > 0 ? "囮が暴かれた" : "囮が空振り" });
     return new(g.Winner, g.Turn, first, caps, made, brink, brinkTurn, two);
 }
 
@@ -177,11 +178,11 @@ if (mode == "fog")
 {
     // 見えない情報の価値：囮と作戦の有無ごとに、片方だけが見えるときの勝率と、囮を使う側の勝率
     int m = int.Parse(args[1]);
-    foreach (var f in args.Skip(2)) foreach (var (decoy, plan) in new[] { (false, false), (true, false), (false, true), (true, true) })
+    foreach (var f in args.Skip(2)) foreach (var (decoy, plan, feint) in new[] { (false, false, false), (true, true, false), (true, true, true) })
     {
         var a = Brain.Load(File.ReadAllText(f)); var noDecoy = a.Clone(); noDecoy.BanUnits.Add(UnitType.Decoy);
-        double R(Brain x, bool units, bool plans) => 100 * Rate(x, a, m, 50_000, () => new() { LastingDecoys = decoy, PlanInterval = plan ? new Config().PlanInterval : 0, SeesThroughFog = [units, units], SeesPlans = [plans, plans] });
-        Console.WriteLine($"{Path.GetFileName(f)} 囮{(decoy ? "新" : "旧")} 作戦{(plan ? "有" : "無")}: 条件そのまま {R(a, false, false):F1}% 伏せカードが見える {R(a, true, false):F1}%" + (plan ? $" 作戦が見える {R(a, false, true):F1}%" : "") + $" 囮を使わない {R(noDecoy, false, false):F1}%");
+        double R(Brain x, bool units, bool plans) => 100 * Rate(x, a, m, 50_000, () => new() { LastingDecoys = decoy, PlanInterval = plan ? new Config().PlanInterval : 0, Feints = feint, SeesThroughFog = [units, units], SeesPlans = [plans, plans] });
+        Console.WriteLine($"{Path.GetFileName(f)} 囮{(decoy ? "新" : "旧")} 作戦{(plan ? "有" : "無")} 気配{(feint ? "有" : "無")}: 条件そのまま {R(a, false, false):F1}% 伏せカードが見える {R(a, true, false):F1}%" + (plan ? $" 作戦が見える {R(a, false, true):F1}%" : "") + $" 囮を使わない {R(noDecoy, false, false):F1}%");
     }
     Console.WriteLine($"誤差±{100 / Math.Sqrt(m):F1}");
     return;
@@ -221,6 +222,7 @@ V("変更なし", _ => { });
 V("霧を透視", _ => { }, true);
 V("敵の作戦を透視", _ => { }, plans: true);
 V("作戦を使わない", b => b.NoPlan = true);
+V("囮だけで攻めない", b => b.OnlyFeints = true);
 V("作戦を完全に乱数", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.P.GuardNoise] = 1000);
 V("作戦を揺らさない", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.P.GuardNoise] = 0);
 V("推理を禁止", b => b.NoDeduction = true);

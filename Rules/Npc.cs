@@ -10,12 +10,13 @@ public sealed class Brain
     public double[][] Unit;
     public double[] CardBase, CardDup;
     public double[] G;
-    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay }
+    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount }
     public double this[P p] => G[(int)p];
     public HashSet<UnitType> BanUnits = []; public HashSet<Card> BanCards = []; public HashSet<PlaneType> BanPlanes = [];
     public bool IgnoreEnemy;   // 検証用：敵の編成を見ずに部隊を選ぶ
     public bool NoDeduction; // 検証用：支出額からの推理をしない
     public bool NoFuel, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan;
+    public bool OnlyFeints;  // 検証用：主攻を出さず、囮の気配だけを見せる
 
     public Brain()
     {
@@ -30,14 +31,14 @@ public sealed class Brain
         ];
         CardBase = Cards.Select(c => c switch { Card.HeavyIndustry => 9.0, Card.Factory => 6, Card.Truck => 3, Card.Reorganize => 3.5, Card.Mobilize => 3.5, Card.LaborDraft or Card.PlannedEconomy or Card.TotalWar or Card.Offensive => 4, _ => 2.0 }).ToArray();
         CardDup = Cards.Select(c => Data.CoinValue(c) > 0 ? 0.3 : 2.5).ToArray();
-        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 4];
+        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1];
     }
     Brain(Brain o)
     {
         Unit = o.Unit.Select(r => (double[])r.Clone()).ToArray();
         CardBase = (double[])o.CardBase.Clone(); CardDup = (double[])o.CardDup.Clone(); G = (double[])o.G.Clone();
         BanUnits = [.. o.BanUnits]; BanCards = [.. o.BanCards]; BanPlanes = [.. o.BanPlanes];
-        (NoDeduction, NoFuel, IgnoreEnemy, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan) = (o.NoDeduction, o.NoFuel, o.IgnoreEnemy, o.NoTrench, o.NoRelieve, o.NoTransfer, o.NoReassign, o.NoPlan);
+        (NoDeduction, NoFuel, IgnoreEnemy, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan, OnlyFeints) = (o.NoDeduction, o.NoFuel, o.IgnoreEnemy, o.NoTrench, o.NoRelieve, o.NoTransfer, o.NoReassign, o.NoPlan, o.OnlyFeints);
     }
     public Brain Clone() => new(this);
     IEnumerable<double[]> Rows => Unit.Append(CardBase).Append(CardDup).Append(G);
@@ -84,6 +85,9 @@ public sealed class Npc(Brain w, int seed)
     readonly Random _rng = new(seed);
     int _turn = -1;
     bool _ecoFirst;
+    int _decrypted = -1, _before;    // このターンに解読した戦線と、解読前の敵の数。減っていれば囮がいた
+    int _mainTurn = -1, _main = -1;  // このターンの主攻
+    int[] _others = [];              // 主攻以外の戦線。攻めやすい順
 
     public GameAction Decide(PlayerView v)
     {
@@ -91,28 +95,65 @@ public sealed class Npc(Brain w, int seed)
         if (_turn != v.Turn)
         {
             _turn = v.Turn;
+            _decrypted = -1;
             _ecoFirst = (v.Turn <= w[Brain.P.EcoUntil] || _rng.NextDouble() < w[Brain.P.EcoShare]) && need.Max() <= w[Brain.P.Alarm];
         }
-        return Plot(v) ?? Play(v, need) ?? Swap(v) ?? Shift(v, need) ?? Reassign(v)
+        return Play(v, need) ?? Defend(v) ?? Feint(v) ?? Swap(v) ?? Shift(v, need) ?? Reassign(v)
             ?? (_ecoFirst ? Invest(v) ?? Military(v, need) : Military(v, need) ?? Invest(v))
-            ?? Fuel(v, w[Brain.P.FuelRest]) ?? Bluff(v, need) ?? new EndTurn();
+            ?? Fuel(v, w[Brain.P.FuelRest]) ?? Bluff(v, need) ?? Plot(v) ?? new EndTurn();
     }
 
-    /// <summary>作戦。盤面から見た攻めやすさに揺らぎを混ぜ、主攻と予備の戦線を選ぶ。</summary>
-    GameAction? Plot(PlayerView v)
+    static double Gumbel(Random r) => -Math.Log(-Math.Log(Math.Clamp(r.NextDouble(), 1e-9, 1 - 1e-9)));
+
+    /// <summary>主攻の有望さ。mine なら自分が、そうでなければ敵が攻める側。</summary>
+    double Assault(PlayerView v, LaneView l, bool mine)
+    {
+        UnitType? Front(int i) => l.Cells[i].Unit is { } u ? Guess(v, u) : null;
+        var (atk, def) = mine ? (Front(l.MyFront), Front(l.EnemyFront)) : (Front(l.EnemyFront), Front(l.MyFront));
+        double hit = atk is not { } a ? 0 : def == UnitType.AntiTank && Data.IsTank(a) ? -3 : Data.Attack(a, def) * (def is { } d ? 0.5 + Data.Cost(d) / 8.0 : 1);
+        return hit + 0.5 * (mine ? l.MyOwned : l.EnemyOwned) + w[Brain.P.PlanRear] * (mine ? Mine(l).Sum(Data.Cost) : EnemyCost(v, l));
+    }
+    static int EnemyCount(LaneView l) => l.Cells.Count(c => !c.Mine && c.Unit != null);
+
+    /// <summary>作戦ターンの初めに主攻を決め、ほかの戦線に囮を用意する。</summary>
+    GameAction? Feint(PlayerView v)
     {
         if (!v.CanPlan || w.NoPlan) return null;
-        double Gumbel() => -Math.Log(-Math.Log(Math.Clamp(_rng.NextDouble(), 1e-9, 1 - 1e-9)));
-        double Assault(UnitType? atk, UnitType? def, int owned, double rear) =>
-            (atk is not { } a ? 0 : def == UnitType.AntiTank && Data.IsTank(a) ? -3 : Data.Attack(a, def) * (def is { } d ? 0.5 + Data.Cost(d) / 8.0 : 1))
-            + 0.5 * owned + w[Brain.P.PlanRear] * rear;
-        double Noise(Brain.P p) => Math.Max(0, w[p]) * Gumbel();
-        UnitType? Front(LaneView l, int i) => l.Cells[i].Unit is { } u ? Guess(v, u) : null;
-        int main = Enumerable.Range(0, Data.Lanes).Where(i => i != v.EnemyGuard)
-            .MaxBy(i => Assault(Front(v.Lanes[i], v.Lanes[i].MyFront), Front(v.Lanes[i], v.Lanes[i].EnemyFront), v.Lanes[i].MyOwned, Mine(v.Lanes[i]).Sum(Data.Cost)) + Noise(Brain.P.MainNoise));
-        int guard = v.EnemyMain >= 0 ? v.EnemyMain : Enumerable.Range(0, Data.Lanes)
-            .MaxBy(i => Assault(Front(v.Lanes[i], v.Lanes[i].EnemyFront), Front(v.Lanes[i], v.Lanes[i].MyFront), v.Lanes[i].EnemyOwned, EnemyCost(v, v.Lanes[i])) + Noise(Brain.P.GuardNoise));
-        return new Plan(main, guard);
+        if (_mainTurn != v.Turn)
+        {
+            _mainTurn = v.Turn;
+            double[] s = v.Lanes.Select(l => Assault(v, l, true) + Math.Max(0, w[Brain.P.MainNoise]) * Gumbel(_rng) - (v.Feints && Mine(l).Contains(UnitType.Decoy) ? 1 : 0)).ToArray();
+            _main = ArgMax(s);
+            _others = Enumerable.Range(0, Data.Lanes).Where(i => i != _main).OrderByDescending(i => s[i]).ToArray();
+        }
+        if (!v.Feints || w[Brain.P.Decoy] <= 0 || w.BanUnits.Contains(UnitType.Decoy) || v.Coins < 1) return null;
+        if (v.Lanes[_main].Cells[v.Lanes[_main].MyFront].Unit == null) return null;
+        int have = _others.Count(i => Mine(v.Lanes[i]).Contains(UnitType.Decoy));
+        if (have >= Math.Round(w[Brain.P.FeintCount])) return null;
+        foreach (int i in _others) if (PlaceDecoy(v, i) is { } a) return a;
+        return null;
+    }
+
+    /// <summary>手番の終わりに作戦を伏せる。ほかの戦線に気配を出せないなら、見抜かれるだけなので攻めない。</summary>
+    GameAction? Plot(PlayerView v) => !v.CanPlan || w.NoPlan ? null
+        : new Plan(!w.OnlyFeints && (!v.Feints || _others.Any(i => Mine(v.Lanes[i]).Contains(UnitType.Decoy))) ? _main : -1);
+
+    /// <summary>気配のある戦線から、敵の主攻を読む。</summary>
+    GameAction? Defend(PlayerView v)
+    {
+        if (!v.CanGuard || w.NoPlan || !v.EnemySigns.Any(x => x)) return null;
+        if (v.EnemyMain >= 0) return new Guard(v.EnemyMain);
+        return new Guard(Enumerable.Range(0, Data.Lanes).Where(i => v.EnemySigns[i]).MaxBy(i =>
+            Assault(v, v.Lanes[i], false) + Math.Max(0, w[Brain.P.GuardNoise]) * Gumbel(_rng)
+            // 囮がいるとわかった戦線の気配は、偽物の見込みが高い
+            - (v.Feints && (v.Lanes[i].Cells.Any(c => !c.Mine && c.Unit?.Type == UnitType.Decoy) || i == _decrypted && EnemyCount(v.Lanes[i]) < _before) ? 20 : 0)));
+    }
+
+    GameAction? PlaceDecoy(PlayerView v, int i)
+    {
+        var l = v.Lanes[i];
+        if (!Slot(v, i, out bool rail, decoy: true) || Mine(l).Contains(UnitType.Decoy) || !v.Feints && l.Cells[l.MyFront].Unit == null || (rail ? l.RailLanding : l.Landing) == l.MyFront) return null;
+        return new Produce(UnitType.Decoy, i, rail, Overpay: Math.Clamp((int)Math.Round(w[Brain.P.DecoyPay]), 0, Math.Min(Data.MaxBluff, v.Coins - 1)));
     }
 
     /// <summary>攻勢に向く戦線。一方的に撃たれる組み合わせは避け、敵の首都に近い戦線を優先する。</summary>
@@ -141,7 +182,16 @@ public sealed class Npc(Brain w, int seed)
     static int Hidden(PlayerView v) => Enumerable.Range(0, Data.Lanes).MaxBy(i => v.Lanes[i].Cells.Count(c => !c.Mine && c.Unit is { Type: null }));
     static int ArgMax(double[] xs) => Array.IndexOf(xs, xs.Max());
 
-    static GameAction? Play(PlayerView v, double[] need)
+    PlayCard Decode(PlayerView v)
+    {
+        // 敵の気配があれば、その中で伏せカードの多い戦線を調べる
+        var lanes = Enumerable.Range(0, Data.Lanes).Where(i => v.Feints && v.CanGuard && v.EnemySigns[i]).ToArray();
+        _decrypted = lanes.Length > 1 ? lanes.MaxBy(i => v.Lanes[i].Cells.Count(c => !c.Mine && c.Unit is { Type: null })) : Hidden(v);
+        _before = EnemyCount(v.Lanes[_decrypted]);
+        return new PlayCard(Card.Decrypt, Lane: _decrypted);
+    }
+
+    GameAction? Play(PlayerView v, double[] need)
     {
         if (v.Actions == 0 || v.HasSpent) return null;
         bool Has(Card c) => v.Hand.Contains(c);
@@ -149,7 +199,7 @@ public sealed class Npc(Brain w, int seed)
         if (Has(Card.LaborDraft)) return new PlayCard(Card.LaborDraft);
         if (Has(Card.PlannedEconomy)) return new PlayCard(Card.PlannedEconomy);
         if (v.Combos && Has(Card.Rail)) return new PlayCard(Card.Rail);
-        if (v.Combos && Has(Card.Decrypt)) return new PlayCard(Card.Decrypt, Lane: Hidden(v));
+        if (v.Combos && Has(Card.Decrypt)) return Decode(v);
         if (Has(Card.Offensive) && Strike(v).i is var lane && lane >= 0) return new PlayCard(Card.Offensive, Lane: lane);
         // 行動が2回以上あるなら、総力戦は最後に回す
         bool last = v.Actions == 1 || v.Hand.Count(Data.IsAction) == 1;
@@ -172,7 +222,7 @@ public sealed class Npc(Brain w, int seed)
         if (Has(Card.Requisition)) return new PlayCard(Card.Requisition);
         if (v.Hand.FirstOrDefault(Data.IsBlank) is var blank && Data.IsBlank(blank)) return new PlayCard(blank);
         if (Has(Card.Decrypt))
-            return new PlayCard(Card.Decrypt, Lane: Hidden(v));
+            return Decode(v);
         if (Has(Card.WarProduction)) return new PlayCard(Card.WarProduction);
         if (Has(Card.Rail)) return new PlayCard(Card.Rail);
         return Has(Card.Fortify) ? new PlayCard(Card.Fortify, Lane: worst) : null;
@@ -368,11 +418,11 @@ public sealed class Npc(Brain w, int seed)
         return null;
     }
 
-    static bool Slot(PlayerView v, int i, out bool rail)
+    static bool Slot(PlayerView v, int i, out bool rail, bool decoy = false)
     {
         var l = v.Lanes[i];
         rail = false;
-        if (v.ProducedInLane[i]) return false;
+        if ((decoy && v.Feints ? v.DecoyInLane : v.ProducedInLane)[i]) return false;
         rail = v.RailReady && l.RailLanding >= 0;
         return rail || l.Landing >= 0;
     }
@@ -385,9 +435,7 @@ public sealed class Npc(Brain w, int seed)
         {
             // 前線に本物がいて、まだ囮のない戦線に置く。どこに置くかは読まれないよう揺らす
             foreach (int i in Enumerable.Range(0, Data.Lanes).OrderBy(_ => _rng.Next()))
-                if (Slot(v, i, out bool rail) && !Mine(v.Lanes[i]).Contains(UnitType.Decoy) && v.Lanes[i].Cells[v.Lanes[i].MyFront].Unit != null
-                    && (rail ? v.Lanes[i].RailLanding : v.Lanes[i].Landing) != v.Lanes[i].MyFront)
-                    return new Produce(UnitType.Decoy, i, rail, Overpay: Math.Clamp((int)Math.Round(w[Brain.P.DecoyPay]), 0, Math.Min(Data.MaxBluff, v.Coins - 1)));
+                if (PlaceDecoy(v, i) is { } a) return a;
             return null;
         }
         foreach (int i in Enumerable.Range(0, Data.Lanes).OrderBy(i => need[i]))

@@ -80,8 +80,9 @@ public sealed class Match
                 for (int i = 0; i < (z == Zone.Battlefield ? Data.Lanes : 1); i++) all.Add(new MovePlane(k, z, i));
         }
         if (v.CanPlan)
-            for (int m = -1; m < Data.Lanes; m++)
-                for (int k = 0; k < Data.Lanes; k++) all.Add(new Plan(m, k));
+            for (int m = -1; m < Data.Lanes; m++) all.Add(new Plan(m));
+        if (v.CanGuard)
+            for (int m = 0; m < Data.Lanes; m++) all.Add(new Guard(m));
         all.Add(new EndTurn());
         var why = Game.WhyNot(all);
         return all.Where((_, i) => why[i] == null).ToList();
