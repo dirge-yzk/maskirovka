@@ -67,6 +67,9 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 - 空の戦線は `View.Sky` が制空権の段階です（-2〜2。正なら自分が優勢）。`View.MyPlanes` と `View.EnemyPlanes` は先頭から順に並び、まだ公開されていない敵機は `Type` が null です。
 - `MovePlane` と、`PlaneView` の `Zone`、`Lane` は旧ルール（`Config.SkyLane = false`）用です。
 
+- 期限は `View.JudgeTurn`（0なら無効）、領土の差は `View.Lead`（正なら自分が多い）です。期限を過ぎると領土の多い側が勝つので、残りターンと差をいつも見えるようにしてください。`View.Finale` が true の間は燃料投入が半額です（`View.FuelCost` に反映済み）。
+- 領土判定で決着したときは、`EventKind.GameWon` の `Amount` が 1 です。
+
 ## 推理のための情報
 このゲームの核は、伏せカードの推理です。次の情報は、いつでも見られるようにしてください。
 - `View.EnemyReports`: 敵がターンごとに使った、地上部隊の合計額と数（上乗せも含む）

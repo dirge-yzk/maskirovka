@@ -10,7 +10,7 @@ public sealed class Brain
     public double[][] Unit;
     public double[] CardBase, CardDup;
     public double[] G;
-    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount, SkyHold, AttrBase, AttrHit, InfBase, InfHidden, CounterBias, KindNoise }
+    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount, SkyHold, AttrBase, AttrHit, InfBase, InfHidden, CounterBias, KindNoise, LatePush }
     public double this[P p] => G[(int)p];
     public HashSet<PlanKind> BanKinds = []; public bool? OnlyGuard; // 検証用：使わない作戦の種類と、守り方の固定（true なら反撃だけ）
     public HashSet<UnitType> BanUnits = []; public HashSet<Card> BanCards = []; public HashSet<PlaneType> BanPlanes = [];
@@ -32,7 +32,7 @@ public sealed class Brain
         ];
         CardBase = Cards.Select(c => c switch { Card.HeavyIndustry => 9.0, Card.Factory => 6, Card.Truck => 3, Card.Reorganize => 3.5, Card.Mobilize => 3.5, Card.LaborDraft or Card.PlannedEconomy or Card.TotalWar or Card.Offensive => 4, _ => 2.0 }).ToArray();
         CardDup = Cards.Select(c => Data.CoinValue(c) > 0 ? 0.3 : 2.5).ToArray();
-        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1, 1, 0, 0.5, 0, 0.5, 0, 1];
+        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1, 1, 0, 0.5, 0, 0.5, 0, 1, 8];
     }
     Brain(Brain o)
     {
@@ -223,7 +223,7 @@ public sealed class Npc(Brain w, int seed)
     {
         if (w.NoFuel || v.FuelCost <= 0 || v.Coins < v.FuelCost) return null;
         var (s, i) = Strike(v, true);
-        return i >= 0 && s > threshold ? new FuelPush(i) : null;
+        return i >= 0 && (s > threshold || MustAttack(v)) ? new FuelPush(i) : null;
     }
     static int Hidden(PlayerView v) => Enumerable.Range(0, Data.Lanes).MaxBy(i => v.Lanes[i].Cells.Count(c => !c.Mine && c.Unit is { Type: null }));
     static int ArgMax(double[] xs) => Array.IndexOf(xs, xs.Max());
@@ -395,6 +395,9 @@ public sealed class Npc(Brain w, int seed)
         return best.t;
     }
 
+    /// <summary>期限が近いのに領土で勝っていないので、マスを削れる部隊で攻めるしかない。</summary>
+    static bool MustAttack(PlayerView v) => v.Finale && v.Lead <= 0;
+
     double Fit(PlayerView v, LaneView l, UnitType u, bool alreadyThere)
     {
         int k = Array.IndexOf(Brain.Units, u);
@@ -405,6 +408,7 @@ public sealed class Npc(Brain w, int seed)
             !w.IgnoreEnemy && l.Cells[l.EnemyFront].Trench ? 1 : 0, mine.Count(x => x == u) - (alreadyThere ? 1 : 0), mine.Count(x => x != UnitType.Artillery && x != UnitType.Decoy)];
         double s = 0;
         for (int i = 0; i < Brain.F; i++) s += row[i] * f[i];
+        if (MustAttack(v)) s += w[Brain.P.LatePush] * Data.Attack(u, null) / 3.0;
         return s;
     }
 

@@ -42,6 +42,8 @@ public sealed class Config
     public bool AntiAir = true;         // 対空射撃：前線かすぐ後ろの対戦車砲が、対地攻撃に来た爆撃機を撃墜し、攻撃を防ぐ
     public bool BombCover = true;       // 塹壕が対地攻撃のダメージを軽減する
     public bool PlanKinds = true;       // 作戦の種類と、守る側の反撃（false なら強襲と予備だけ）
+    public int JudgeTurn = 70;          // 期限：このターンの終わりから、領土の多い側が勝つ（0なら無効）
+    public int FinaleTurns = 15;        // 決戦期：期限までの、燃料投入が半額になるターン数
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }
@@ -214,7 +216,7 @@ public enum EventKind
     MainAttackRead, // Lane。主攻が敵の予備か反撃に止められた。Amount は PlanKind。Side は止めた側
     SkyShifted,     // Amount（Side から見た制空権の段階）。Side の側へ動いた
     Recon,          // Lane。Side は偵察した側（見えたものは View で確かめる）
-    GameWon,        // Side
+    GameWon,        // Side。Amount が 1 なら、首都の制圧ではなく領土判定による勝利
 }
 
 /// <summary>演出と記録のための出来事。両者に公開してよい情報だけを含む。</summary>

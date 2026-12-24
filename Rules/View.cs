@@ -44,6 +44,9 @@ public sealed class PlayerView
     public required bool[] DecoyInLane { get; init; } // 囮の枠（Feints のとき、本物とは別枠）
     public required bool[] Fueled { get; init; }
     public required int FuelCost { get; init; } // 0なら無効
+    public required int JudgeTurn { get; init; } // 期限のターン。0なら無効
+    public required bool Finale { get; init; }   // 決戦期（燃料投入が半額）
+    public required int Lead { get; init; }      // 自分が相手より多く持つ領土のマス数
     public required bool LastingDecoys { get; init; }
     public required bool CanPlan { get; init; }    // いま作戦を選べる
     public required int NextPlanTurn { get; init; } // 次（いまを含む）の作戦ターン。無効なら 0
@@ -80,7 +83,7 @@ public sealed class PlayerView
             Air = g.Config.Air, Combos = g.Config.Combos, PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,
             Actions = p.Actions, TrenchDug = p.TrenchDug, Transferred = p.Transferred,
             RailReady = p.RailReady, DiscountReady = p.DiscountReady, HasSpent = p.Spent > 0, Manpower = p.Manpower, CanRecruit = p.CanRecruit, EnemyManpower = g.Players[(int)foe].Manpower,
-            ProducedInLane = (bool[])p.ProducedInLane.Clone(), DecoyInLane = [.. p.DecoyInLane], Fueled = (bool[])p.Fueled.Clone(), FuelCost = g.Config.FuelCost,
+            ProducedInLane = (bool[])p.ProducedInLane.Clone(), DecoyInLane = [.. p.DecoyInLane], Fueled = (bool[])p.Fueled.Clone(), FuelCost = g.FuelCost, JudgeTurn = g.Config.JudgeTurn, Finale = g.Finale, Lead = g.Lead(me),
             LastingDecoys = g.Config.LastingDecoys, CanPlan = g.IsPlanTurn && !p.Planned,
             NextPlanTurn = g.Config.PlanInterval > 0 ? (g.Turn + g.Config.PlanInterval - 1) / g.Config.PlanInterval * g.Config.PlanInterval : 0,
             CanGuard = g.Players[(int)foe].Pending && p.Guard < 0, Feints = g.Config.Feints, ArtilleryFirst = g.Config.ArtilleryFirst, DugIn = g.Config.DugIn,

@@ -366,12 +366,18 @@ public sealed class Game
         RevealFronts();
     }
 
+    /// <summary>s が相手より多く持つ領土のマス数。期限を過ぎると、これで勝敗が決まる。</summary>
+    public int Lead(Nation s) => Lanes.Sum(l => l.Owned(s) - l.Owned(Other(s)));
+    /// <summary>期限が近く（または過ぎていて）、燃料投入が半額になる時期か。</summary>
+    public bool Finale => Config.JudgeTurn > 0 && Turn > Config.JudgeTurn - Config.FinaleTurns;
+    public int FuelCost => Finale ? Config.FuelCost / 2 : Config.FuelCost;
+
     void DoFuel(PlayerState p, FuelPush a)
     {
         Need(Config.FuelCost > 0, "燃料投入は無効です");
         Need(a.Lane >= 0 && a.Lane < Lanes.Length && !p.Fueled[a.Lane], "燃料投入は、各戦線1ターン1回です");
         Need(Lanes[a.Lane].Cells[Lanes[a.Lane].Front(Current)].Unit != null, "前線に部隊がいません");
-        Pay(p, Config.FuelCost);
+        Pay(p, FuelCost);
         p.Fueled[a.Lane] = true;
         Emit(Current, EventKind.FuelPushed, a.Lane);
         ResolveLane(Current, a.Lane);
@@ -440,7 +446,17 @@ public sealed class Game
         p.Actions = 1;
         p.ActionsPlayed = 0;
         Current = Other(Current);
-        if (Current == Config.First && ++Turn > Config.MaxTurns) { Stalemate = true; return; }
+        if (Current == Config.First)
+        {
+            Turn++;
+            if (Config.JudgeTurn > 0 && Turn > Config.JudgeTurn && Lead(Nation.Germany) != 0)
+            {
+                Winner = Lead(Nation.Germany) > 0 ? Nation.Germany : Nation.Soviet;
+                Emit(Winner.Value, EventKind.GameWon, amount: 1);
+                return;
+            }
+            if (Turn > Config.MaxTurns) { Stalemate = true; return; }
+        }
         Emit(Current, EventKind.TurnStarted);
         AutoResolve(Current);
     }

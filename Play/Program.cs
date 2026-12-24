@@ -42,6 +42,7 @@ void Board()
 {
     var v = match.View;
     Console.WriteLine($"\n── {v.Turn}ターン  コイン {v.Coins}  行動 {v.Actions}  人的資源 {v.Manpower}（敵 {v.EnemyManpower}）");
+    if (v.JudgeTurn > 0) Console.WriteLine($"期限 {v.JudgeTurn}ターン{(v.Turn > v.JudgeTurn ? "（超過。領土で差がつけば決着）" : "")}  領土 {(v.Lead == 0 ? "互角" : $"{(v.Lead > 0 ? "自分" : "敵")}が{Math.Abs(v.Lead)}マス多い")}{(v.Finale ? "  決戦期: 燃料投入が半額" : "")}");
     for (int i = 0; i < Data.Lanes; i++)
     {
         var l = v.Lanes[i];
@@ -104,6 +105,7 @@ void ShowEvents()
             EventKind.AttackSign => $"{Names.Lane(e.Lane)}: {s}の主攻の気配",
             EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の{Names.Of((PlanKind)e.Amount)}が成功。{(PlanKind)e.Amount switch { PlanKind.Assault => "もう一度動く", PlanKind.Attrition => $"先頭に{Data.AttritionDamage}ダメージ", _ => "伏せカードを公開し、次の前進を止める" }}",
             EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の{Names.OfGuard((PlanKind)e.Amount != PlanKind.Assault)}が、{foe}の{Names.Of((PlanKind)e.Amount)}を止める",
+            EventKind.GameWon when e.Amount == 1 => $"期限を過ぎ、領土の多い{s}の勝ち",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
             EventKind.BomberShotDown when match.Game.Config.SkyLane => e.Lane < 0 ? $"空: {s}の爆撃機が撃墜された" : $"{Names.Lane(e.Lane)}: {foe}の対空射撃。{s}の爆撃機が撃墜された",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",

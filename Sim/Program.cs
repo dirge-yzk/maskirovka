@@ -3,8 +3,9 @@ using FogFront.Rules;
 
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
-// 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、nobarrage は砲兵の先制射撃を、nodugin は塹壕の砲撃軽減と対戦車砲の体力を、nosky は空の戦線を、noflak は対空射撃を、nocover は塹壕の対地軽減を、nokinds は作戦の種類を、旧ルールに戻す
-Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), ArtilleryFirst = !args.Contains("nobarrage"), DugIn = !args.Contains("nodugin"), SkyLane = !args.Contains("nosky"), AntiAir = !args.Contains("noflak"), BombCover = !args.Contains("nocover"), PlanKinds = !args.Contains("nokinds") };
+// 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、nobarrage は砲兵の先制射撃を、nodugin は塹壕の砲撃軽減と対戦車砲の体力を、nosky は空の戦線を、noflak は対空射撃を、nocover は塹壕の対地軽減を、nokinds は作戦の種類を、nojudge は期限と決戦期を、旧ルールに戻す
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), ArtilleryFirst = !args.Contains("nobarrage"), DugIn = !args.Contains("nodugin"), SkyLane = !args.Contains("nosky"), AntiAir = !args.Contains("noflak"), BombCover = !args.Contains("nocover"), PlanKinds = !args.Contains("nokinds"),
+    JudgeTurn = args.Contains("nojudge") ? 0 : int.TryParse(args.FirstOrDefault(a => a.StartsWith("judge="))?[6..], out int judge) ? judge : new Config().JudgeTurn };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {
@@ -42,7 +43,8 @@ static Result Play(Brain a, Brain b, int seed, Config c)
         g.Apply(act);
     }
     foreach (var e in g.Log)
-        if (e.Kind is EventKind.MainAttack or EventKind.MainAttackRead) Count($"*{Names.Of((PlanKind)e.Amount)}{(e.Kind == EventKind.MainAttack ? "成功" : "失敗")}");
+        if (e is { Kind: EventKind.GameWon, Amount: 1 }) Count("*領土判定");
+        else if (e.Kind is EventKind.MainAttack or EventKind.MainAttackRead) Count($"*{Names.Of((PlanKind)e.Amount)}{(e.Kind == EventKind.MainAttack ? "成功" : "失敗")}");
     foreach (var e in g.Log)
         if (e.Kind is EventKind.MainAttack or EventKind.MainAttackRead or EventKind.DecoyExposed) Count("*" + e.Kind switch { EventKind.MainAttack => "主攻成功", EventKind.MainAttackRead => "主攻を読まれた", _ => e.Amount == Data.LureDraw ? "囮が予備を誘った" : e.Amount > 0 ? "囮が暴かれた" : "囮が空振り" });
     return new(g.Winner, g.Turn, first, caps, made, brink, brinkTurn, two);
@@ -241,6 +243,7 @@ V("反撃だけ", b => b.OnlyGuard = true);
 V("作戦を揺らさない", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.P.GuardNoise] = 0);
 V("推理を禁止", b => b.NoDeduction = true);
 V("敵編成を無視", b => b.IgnoreEnemy = true);
+V("終盤も普段どおり", b => b.G[(int)Brain.P.LatePush] = 0);
 V("燃料投入禁止", b => b.NoFuel = true);
 V("塹壕禁止", b => b.NoTrench = true);
 V("交代禁止", b => b.NoRelieve = true);

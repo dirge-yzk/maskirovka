@@ -414,6 +414,42 @@ public class RulesTests
     }
 
     [Fact]
+    public void AfterTheDeadlineTheSideWithMoreLandWins()
+    {
+        var g = New();
+        g.Config.JudgeTurn = 4;
+        g.Lanes[1].Border++;               // ドイツが1マス多い
+        End(g, 7); Assert.False(g.Over);   // 4ターン目のソ連の手番までは続く
+        End(g);
+        Assert.Equal(Nation.Germany, g.Winner);
+        Assert.Contains(g.Log, e => e.Kind == EventKind.GameWon && e.Amount == 1);
+    }
+
+    [Fact]
+    public void ATieAtTheDeadlineContinuesUntilSomeoneLeads()
+    {
+        var g = New();
+        g.Config.JudgeTurn = 4;
+        End(g, 10); Assert.False(g.Over);
+        g.Lanes[1].Border--;
+        End(g, 2);
+        Assert.Equal(Nation.Soviet, g.Winner);
+    }
+
+    [Fact]
+    public void FuelIsHalfPriceInTheFinale()
+    {
+        var g = New();
+        (g.Config.JudgeTurn, g.Config.FinaleTurns) = (6, 3);
+        End(g, 4); Assert.Equal(10, g.FuelCost); // 3ターン目
+        End(g, 2); Assert.Equal(5, g.FuelCost);  // 4ターン目から
+        Put(g, 0, 3, UnitType.Infantry);
+        Give(g, Card.Factory, Card.Truck);
+        g.Apply(new FuelPush(0));
+        Assert.Equal(0, g.Players[0].Coins);
+    }
+
+    [Fact]
     public void AttritionHurtsTheEnemyLeadEvenInATrench()
     {
         var g = New();
