@@ -270,6 +270,28 @@ public class RulesTests
     }
 
     [Fact]
+    public void TrenchLetsAntiTankSurviveShellAndAmbush()
+    {
+        var g = New();
+        Put(g, 0, 2, UnitType.MediumTank); Put(g, 0, 1, UnitType.Artillery); Put(g, 0, 4, UnitType.AntiTank, trench: true);
+        End(g, 2);
+        Assert.Equal(1, g.Lanes[0].Cells[4].Unit!.Hp); // 砲撃は3ではなく2
+        Assert.Null(g.Lanes[0].Cells[3].Unit); // 生き残った対戦車砲が、続く戦車を待ち伏せる
+    }
+
+    [Theory]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    public void DugInSetsAntiTankHp(bool dugIn, int hp)
+    {
+        var g = New();
+        g.Config.DugIn = dugIn;
+        Give(g, Card.HeavyIndustry);
+        g.Apply(new Produce(UnitType.AntiTank, 0));
+        Assert.Equal(hp, g.Lanes[0].Cells[0].Unit!.Hp);
+    }
+
+    [Fact]
     public void ArtilleryWoundsTankThenLeadFinishesIt()
     {
         var g = New();
@@ -285,6 +307,8 @@ public class RulesTests
     {
         var g = New();
         Put(g, 0, 2, UnitType.Artillery); Put(g, 0, 4, UnitType.Infantry, trench: true);
+        End(g, 2);
+        Assert.Equal(1, g.Lanes[0].Cells[4].Unit!.Hp); // 塹壕が1軽減する
         End(g, 2);
         Assert.Null(g.Lanes[0].Cells[4].Unit);
         Assert.Equal(UnitType.Artillery, g.Lanes[0].Cells[2].Unit!.Type);

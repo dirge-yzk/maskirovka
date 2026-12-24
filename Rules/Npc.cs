@@ -119,7 +119,7 @@ public sealed class Npc(Brain w, int seed)
     {
         int b = l.MyFront - l.Dir;
         return v.ArtilleryFirst && b >= 0 && b < l.Cells.Length && l.Cells[b] is { Mine: true, Unit.Type: UnitType.Artillery }
-            && l.Cells[l.EnemyFront].Unit is { Type: { } foe } e && e.Hp <= Data.Attack(UnitType.Artillery, foe);
+            && l.Cells[l.EnemyFront].Unit is { Type: { } foe } e && e.Hp <= Data.Attack(UnitType.Artillery, foe) - (v.DugIn && l.Cells[l.EnemyFront].Trench ? Data.TrenchCover : 0);
     }
     static int EnemyCount(LaneView l) => l.Cells.Count(c => !c.Mine && c.Unit != null);
 
@@ -409,6 +409,8 @@ public sealed class Npc(Brain w, int seed)
                 if (l.Cells[l.MyFront] is { Trench: false, Unit.Type: UnitType.Infantry or UnitType.Engineer }
                     && l.Cells[l.EnemyFront].Unit?.Type == UnitType.Infantry && w[Brain.P.TrenchBias] > 0)
                     return new DigTrench(i, l.MyFront);
+                if (v.ArtilleryFirst && v.DugIn && l.Cells[l.MyFront] is { Trench: false, Unit: { Type: UnitType.AntiTank, Hp: 3 } } && w[Brain.P.TrenchBias] > 0)
+                    return new DigTrench(i, l.MyFront); // 砲撃に1発耐えさせる
             }
 
         if ((Fuel(v, w[Brain.P.FuelFirst]) ?? Air(v)) is { } first) return first;

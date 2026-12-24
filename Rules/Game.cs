@@ -226,6 +226,7 @@ public sealed class Game
             if (p.Manpower > 0) p.Manpower--; else p.LastLevy = true;
         }
         lane.Cells[pos].Unit = new Unit(a.Type, Turn);
+        if (!Config.DugIn && a.Type == UnitType.AntiTank) lane.Cells[pos].Unit!.Hp = 1;
         made[a.Lane] = true;
         p.UnitCoins += cost;
         p.UnitCount++;
@@ -530,7 +531,8 @@ public sealed class Game
                 return;
             }
         }
-        Damage(s, lane, Data.Attack(me.Type, cell.Unit?.Type), ranged: me.Type == UnitType.Artillery);
+        bool shell = me.Type == UnitType.Artillery;
+        Damage(s, lane, Data.Attack(me.Type, cell.Unit?.Type) - (shell && Config.DugIn && cell.Trench ? Data.TrenchCover : 0), ranged: shell);
     }
 
     /// <summary>砲兵と爆撃（ranged）は部隊だけに効き、マスの耐久は削らない。1ターンでマスを奪い合う往復を防ぐ。</summary>

@@ -58,7 +58,7 @@ public static class Names
         UnitType.Infantry => "安い前衛。塹壕の歩兵・工兵には効かない",
         UnitType.Engineer => "塹壕を無視し、マスを大きく削る",
         UnitType.AntiTank => "守り専用。戦車に攻撃されると先に撃つ",
-        UnitType.Artillery => "前線のすぐ後ろから、前線の部隊より先に撃つ。撃つと公開される",
+        UnitType.Artillery => "前線のすぐ後ろから、前線の部隊より先に撃つ。撃つと公開される。塹壕の部隊には効きが弱い",
         UnitType.MediumTank => "戦車以外の味方を追い越す",
         UnitType.HeavyTank => "戦車以外の味方を追い越す。頑丈",
         _ => $"主攻と同じ気配を出し、敵の予備を誘う。結果が出ると消え、予備を誘い出していれば{Data.LureDraw}枚引ける"

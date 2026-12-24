@@ -43,6 +43,7 @@ public sealed class PlayerView
     public required bool CanGuard { get; init; }   // 敵の作戦が結果待ちで、まだ予備を選んでいない
     public required bool Feints { get; init; }
     public required bool ArtilleryFirst { get; init; } // 砲兵が前線の部隊より先に撃つ
+    public required bool DugIn { get; init; }          // 塹壕が砲兵のダメージを軽減する
     public required bool[] MySigns { get; init; }    // 敵に見えている、自分の気配（戦線ごと）
     public required bool[] EnemySigns { get; init; } // 敵の気配（戦線ごと）。主攻か囮のどちらか
     public required int MyMain { get; init; }      // 伏せた主攻の戦線（-1 はなし）
@@ -68,7 +69,7 @@ public sealed class PlayerView
             ProducedInLane = (bool[])p.ProducedInLane.Clone(), DecoyInLane = [.. p.DecoyInLane], Fueled = (bool[])p.Fueled.Clone(), FuelCost = g.Config.FuelCost,
             LastingDecoys = g.Config.LastingDecoys, CanPlan = g.IsPlanTurn && !p.Planned,
             NextPlanTurn = g.Config.PlanInterval > 0 ? (g.Turn + g.Config.PlanInterval - 1) / g.Config.PlanInterval * g.Config.PlanInterval : 0,
-            CanGuard = g.Players[(int)foe].Pending && p.Guard < 0, Feints = g.Config.Feints, ArtilleryFirst = g.Config.ArtilleryFirst,
+            CanGuard = g.Players[(int)foe].Pending && p.Guard < 0, Feints = g.Config.Feints, ArtilleryFirst = g.Config.ArtilleryFirst, DugIn = g.Config.DugIn,
             MySigns = [.. p.Signs], EnemySigns = [.. g.Players[(int)foe].Signs],
             MyMain = p.Main, MyGuard = p.Guard,
             EnemyMain = g.Config.SeesPlans[(int)me] ? g.Players[(int)foe].Main : -1,

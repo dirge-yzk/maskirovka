@@ -35,6 +35,7 @@ public sealed class Config
     public int PlanInterval = 3;        // 作戦：このターン数ごとに、主攻の戦線を伏せて選ぶ（0なら無効）
     public bool Feints = true;          // 気配：主攻と囮の戦線だけが、相手に同じ気配を見せる（false なら全戦線に気配が出て、手がかりにならない）
     public bool ArtilleryFirst = true;  // 準備砲撃：砲兵が前線の部隊より先に撃つ（false なら後に撃つ）
+    public bool DugIn = true;           // 塹壕が砲兵のダメージを軽減し、対戦車砲の体力が3になる（false なら軽減なし、体力1）
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }
@@ -49,6 +50,7 @@ public static class Data
     public const int MaxPlanes = 6;
     public const int BombDamage = 3;
     public const int FortifyRepair = 3;
+    public const int TrenchCover = 1;    // 塹壕にいる部隊が砲兵から受けるダメージの軽減
     public const int MaxBluff = 8;
     public const int RequisitionCoins = 4;
     public const int LureDraw = 2;       // 敵の予備が囮に引っかかったとき、囮を出した側が引く枚数
@@ -76,7 +78,7 @@ public static class Data
     public static int Cost(PlaneType p) => p == PlaneType.Fighter ? 2 : 3;
     public static int MaxHp(UnitType u) => u switch
     {
-        UnitType.Infantry => 3, UnitType.MediumTank => 4, UnitType.HeavyTank => 6, _ => 1
+        UnitType.Infantry or UnitType.AntiTank => 3, UnitType.MediumTank => 4, UnitType.HeavyTank => 6, _ => 1
     };
     public static bool IsTank(UnitType u) => u is UnitType.MediumTank or UnitType.HeavyTank;
     public static bool IsFoot(UnitType u) => u is UnitType.Infantry or UnitType.Engineer;
