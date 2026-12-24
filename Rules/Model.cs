@@ -55,7 +55,7 @@ public static class Data
     public const int FortifyRepair = 3;
     public const int MaxBluff = 8;
     public const int RequisitionCoins = 4;
-    public const int LureDraw = 2;       // 敵の予備が囮に引っかかったとき、囮を出した側が引く枚数
+    public const int LureDraw = 3;       // 敵の予備が囮に引っかかったとき、囮を出した側が引く枚数
     public const int AmbushDamage = 3;   // 主攻を予備に読まれたとき、先頭の部隊が受けるダメージ
 
     /// <summary>開戦時に、3本の戦線へ1体ずつ伏せる部隊。内訳は公開で、どの戦線かは伏せる。</summary>

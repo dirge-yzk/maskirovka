@@ -555,7 +555,7 @@ public sealed class Game
             if (lane.Cells[i].Unit is not { Revealed: false } unit) continue;
             unit.Revealed = true;
             Emit(s, EventKind.Scouted, li, i, unit.Type);
-            RevealFronts(scouting: true);
+            RevealFronts(); // 囮なら消え、出した側が1枚引く
             return;
         }
     }

@@ -336,13 +336,13 @@ public class RulesTests
     [Theory]
     [InlineData(-1, 0)] // 予備を置かない
     [InlineData(2, 0)]  // 主攻を読む
-    [InlineData(0, 2)]  // 囮に引っかかる
+    [InlineData(0, Data.LureDraw)] // 囮に引っかかる
     public void DecoysShowTheSameSignAsTheMainAttackAndAreSpent(int guard, int drawn)
     {
         var g = New();
         End(g, 4);
         Put(g, 0, 1, UnitType.Decoy); Put(g, 2, 1, UnitType.HeavyTank);
-        Give(g, Card.Factory, Card.Factory, Card.Factory); // 後で2枚引けるだけの札を残す
+        Give(g, Card.Factory, Card.Factory, Card.Factory, Card.Factory); // 後で3枚引けるだけの札を残す
         Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(0))); // 囮がいる戦線は主攻にできない
         g.Apply(new Plan(2));
         Assert.Throws<IllegalActionException>(() => g.Apply(new Produce(UnitType.Decoy, 2))); // 後から置いて偵察をだますこともできない
@@ -518,6 +518,21 @@ public class RulesTests
         var found = Assert.Single(g.Log, e => e.Kind == EventKind.Scouted);
         Assert.Equal((Nation.Germany, 1, UnitType.HeavyTank), (found.Side, found.Lane, found.Unit!.Value));
         Assert.Single(g.Players[0].Planes); // 制空権を取った戦闘機は失われない
+    }
+
+    [Fact]
+    public void DecoySpottedFromTheAirLetsItsOwnerDraw()
+    {
+        var g = New();
+        End(g);
+        Put(g, 1, 1, UnitType.Decoy);
+        g.Players[1].Planes.Add(new(PlaneType.Fighter, Zone.Battlefield, 1));
+        End(g);
+        int hand = g.Players[0].Hand.Count;
+        End(g);
+        Assert.Null(g.Lanes[1].Cells[1].Unit);
+        Assert.Equal(6, g.Players[0].Hand.Count);
+        Assert.Equal(5, hand);
     }
 
     [Fact]
