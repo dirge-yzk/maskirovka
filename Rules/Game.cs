@@ -14,6 +14,8 @@ public sealed class PlayerState
     public double IncomeScale = 1;
     public bool LastLevy;
     public int Main = -1, Guard = -1; // 伏せた主攻と予備（-1 はなし）
+    public int Stake, PlanCoins, DecoyCoins; // 伏せた賭け金、相手に見える作戦費、このターンに囮へ払った額
+    public bool Scouted;
     public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
     public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
     public bool CanRecruit => Manpower > 0 || !LastLevy;
@@ -134,6 +136,7 @@ public sealed class Game
             case Transfer a: DoTransfer(p, a); break;
             case Plan a: DoPlan(p, a); break;
             case Guard a: DoGuard(p, a); break;
+            case Scout a: DoScout(p, a); break;
             case EndTurn: DoEndTurn(p); break;
             default: throw new IllegalActionException("不明な行動です");
         }
@@ -227,6 +230,7 @@ public sealed class Game
         }
         lane.Cells[pos].Unit = new Unit(a.Type, Turn);
         made[a.Lane] = true;
+        if (a.Type == UnitType.Decoy) p.DecoyCoins += cost;
         p.UnitCoins += cost;
         p.UnitCount++;
         RevealFronts();
@@ -298,7 +302,11 @@ public sealed class Game
         Need(IsPlanTurn, $"作戦は{Config.PlanInterval}ターンごとです");
         Need(!p.Planned, "作戦はもう決めています");
         Need(a.Main >= -1 && a.Main < Lanes.Length, "戦線の指定が不正です");
-        (p.Main, p.Planned, p.Pending) = (a.Main, true, true);
+        Need(a.Stake >= 0 && a.Stake <= Config.MaxStake, $"賭け金は{Config.MaxStake}コインまでです");
+        Need(a.Stake == 0 || a.Main >= 0, "主攻なしでは賭けられません");
+        Pay(p, a.Stake);
+        (p.Main, p.Stake, p.PlanCoins, p.Planned, p.Pending) = (a.Main, a.Stake, a.Stake + p.DecoyCoins, true, true);
+        if (Config.MaxStake > 0) Emit(Current, EventKind.PlanFunded, amount: p.PlanCoins);
         for (int i = 0; i < Lanes.Length; i++)
         {
             p.Signs[i] = !Config.Feints || i == a.Main || DecoyCell(Current, i) != null;
@@ -312,6 +320,22 @@ public sealed class Game
         Need(p.Guard < 0, "予備はもう決めています");
         Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
         p.Guard = a.Lane;
+    }
+
+    void DoScout(PlayerState p, Scout a)
+    {
+        var foe = Other(Current);
+        Need(Config.ScoutCost > 0, "偵察は無効です");
+        Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
+        Need(Players[(int)foe].Pending && Players[(int)foe].Signs[a.Lane], "敵の気配がある戦線だけ偵察できます");
+        Need(!p.Scouted, "偵察は1ターン1回です");
+        Need(Lanes[a.Lane].Owns(foe, a.Cell) && Lanes[a.Lane].Cells[a.Cell].Unit is { Revealed: false }, "敵の伏せカードを選んでください");
+        Pay(p, Config.ScoutCost);
+        p.Scouted = true;
+        var unit = Lanes[a.Lane].Cells[a.Cell].Unit!;
+        unit.Revealed = true;
+        Emit(Current, EventKind.Scouted, a.Lane, a.Cell, unit.Type);
+        RevealFronts(); // 囮なら、暗号解読と同じく消える
     }
 
     /// <summary>その戦線で、最も前線に近い自分の囮がいるマス。</summary>
@@ -342,8 +366,8 @@ public sealed class Game
         p.Discard.AddRange(p.Hand);
         p.Hand.Clear();
         DrawHand(p);
-        p.Spent = p.Bonus = p.UnitCoins = p.UnitCount = 0;
-        p.Planned = p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
+        p.Spent = p.Bonus = p.UnitCoins = p.UnitCount = p.DecoyCoins = 0;
+        p.Scouted = p.Planned = p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
         Array.Clear(p.ProducedInLane);
         Array.Clear(p.DecoyInLane);
         Array.Clear(p.Fueled);
@@ -369,8 +393,9 @@ public sealed class Game
     {
         var me = Players[(int)s]; var foe = Players[1 - (int)s];
         if (!me.Pending) return;
-        int main = me.Main, guard = foe.Guard;
+        int main = me.Main, guard = foe.Guard, stake = me.Stake;
         me.Main = foe.Guard = -1;
+        me.Stake = me.PlanCoins = 0;
         me.Pending = false;
         for (int i = 0; i < Lanes.Length; i++)
         {
@@ -386,11 +411,11 @@ public sealed class Game
         if (main < 0) return;
         if (main != guard)
         {
-            Emit(s, EventKind.MainAttack, main);
-            ResolveLane(s, main);
+            Emit(s, EventKind.MainAttack, main, amount: stake);
+            ResolveLane(s, main, stake);
             return;
         }
-        Emit(Other(s), EventKind.MainAttackRead, main);
+        Emit(Other(s), EventKind.MainAttackRead, main, amount: stake);
         var lane = Lanes[main]; int front = lane.Front(s);
         if (lane.Cells[front].Unit is not { } lead) return;
         lead.Hp -= Data.AmbushDamage;
@@ -401,13 +426,14 @@ public sealed class Game
         Emit(Other(s), EventKind.UnitKilled, main, front, lead.Type);
     }
 
-    void ResolveLane(Nation s, int li)
+    /// <summary>bonus は、先頭の部隊の攻撃力に足す賭け金。</summary>
+    void ResolveLane(Nation s, int li, int bonus = 0)
     {
         Capture(s, li);
         if (Winner != null) return;
         Advance(s, Lanes[li], Config.LastingDecoys);
         RevealFronts();
-        Fight(s, li);
+        Fight(s, li, bonus);
         Capture(s, li); // 突破
         if (Winner == null) RevealFronts();
     }
@@ -498,11 +524,11 @@ public sealed class Game
         return aheadIsFront || beyond == null || tank && !Data.IsTank(beyond.Type);
     }
 
-    void Fight(Nation s, int li)
+    void Fight(Nation s, int li, int bonus)
     {
         var lane = Lanes[li];
         int front = lane.Front(s), second = front - Lane.Dir(s);
-        if (lane.Cells[front].Unit is { } me) Strike(s, lane, me);
+        if (lane.Cells[front].Unit is { } me) Strike(s, lane, me, bonus);
         if (lane.Owns(s, second) && lane.Cells[second].Unit is { Type: UnitType.Artillery } gun)
         {
             gun.Revealed = true; // 撃つと正体がばれる
@@ -510,7 +536,7 @@ public sealed class Game
         }
     }
 
-    void Strike(Nation s, Lane lane, Unit me)
+    void Strike(Nation s, Lane lane, Unit me, int bonus = 0)
     {
         var cell = lane.Cells[lane.Front(Other(s))];
         if (cell.Unit is { } foe && cell.Trench && Data.IsFoot(foe.Type) && me.Type == UnitType.Infantry) return;
@@ -527,7 +553,8 @@ public sealed class Game
                 return;
             }
         }
-        Damage(s, lane, Data.Attack(me.Type, cell.Unit?.Type), ranged: me.Type == UnitType.Artillery);
+        int attack = Data.Attack(me.Type, cell.Unit?.Type);
+        Damage(s, lane, attack > 0 ? attack + bonus : 0, ranged: me.Type == UnitType.Artillery);
     }
 
     /// <summary>砲兵と爆撃（ranged）は部隊だけに効き、マスの耐久は削らない。1ターンでマスを奪い合う往復を防ぐ。</summary>

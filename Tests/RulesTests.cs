@@ -386,6 +386,79 @@ public class RulesTests
         Assert.Contains(g.Log, e => e.Kind == EventKind.MainAttackRead && e.Side == Nation.Germany && e.Lane == 1);
     }
 
+    [Theory]
+    [InlineData(-1, 9 - 3 - (3 + 2))] // 通常の攻撃3と、主攻の攻撃3に賭け金2
+    [InlineData(2, 9 - 3)]            // 読まれたら賭け金は失われる
+    public void StakeStrengthensOnlyASuccessfulMainAttack(int guard, int durability)
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 2, 3, UnitType.MediumTank);
+        g.Lanes[2].Cells[4].Durability = 9; // 差がわかるように厚くする
+        Give(g, Card.Factory);
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(2, 4)));
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(-1, 1)));
+        g.Apply(new Plan(2, 2));
+        Assert.Equal(1, g.Players[0].Coins);
+        End(g);
+        if (guard >= 0) g.Apply(new Guard(guard));
+        End(g);
+        Assert.Equal(durability, g.Lanes[2].Cells[4].Durability);
+        Assert.Equal(0, g.Players[0].Stake);
+        Assert.Equal(2, g.Log.Last(e => e.Kind is EventKind.MainAttack or EventKind.MainAttackRead).Amount);
+    }
+
+    [Fact]
+    public void EnemySeesOnlyTheSumOfStakeAndDecoySpending()
+    {
+        var g = New();
+        End(g, 4);
+        Give(g, Card.Factory, Card.Factory);
+        g.Apply(new Produce(UnitType.Decoy, 0, Overpay: 1));
+        g.Apply(new Plan(2, 1));
+        End(g);
+        var v = PlayerView.Of(g, Nation.Soviet);
+        Assert.Equal(3, v.EnemyPlanCoins);
+        Assert.Equal(2, g.Players[0].Reports[^1].Coins); // 賭け金は生産の報告に混ざらない
+        Assert.Equal(3, Assert.Single(g.Log, e => e.Kind == EventKind.PlanFunded).Amount);
+        End(g);
+        Assert.Equal(0, PlayerView.Of(g, Nation.Soviet).EnemyPlanCoins);
+    }
+
+    [Fact]
+    public void ScoutRevealsOneHiddenCardInASignedLane()
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 0, 1, UnitType.Decoy); Put(g, 2, 1, UnitType.HeavyTank); Put(g, 1, 1, UnitType.Infantry);
+        g.Apply(new Plan(2));
+        End(g);
+        Give(g, Card.Factory, Card.Factory);
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Scout(1, 1))); // 気配がない
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Scout(2, 2))); // 空のマス
+        g.Apply(new Scout(2, 1));
+        Assert.Equal(4, g.Players[1].Coins);
+        Assert.Equal(UnitType.HeavyTank, PlayerView.Of(g, Nation.Soviet).Lanes[2].Cells[1].Unit!.Type);
+        Assert.Null(PlayerView.Of(g, Nation.Soviet).Lanes[0].Cells[1].Unit!.Type);
+        Assert.Throws<IllegalActionException>(() => g.Apply(new Scout(0, 1))); // 1ターン1回
+    }
+
+    [Fact]
+    public void ScoutedDecoyVanishesAndItsOwnerDraws()
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 0, 1, UnitType.Decoy);
+        g.Apply(new Plan(2));
+        End(g);
+        Give(g, Card.Factory);
+        int hand = g.Players[0].Hand.Count;
+        g.Apply(new Scout(0, 1));
+        Assert.Null(g.Lanes[0].Cells[1].Unit);
+        Assert.Equal(hand + 1, g.Players[0].Hand.Count);
+        Assert.Equal(UnitType.Decoy, Assert.Single(g.Log, e => e.Kind == EventKind.Scouted).Unit);
+    }
+
     [Fact]
     public void FightersStopUnescortedBomberAndBothAreSpent()
     {

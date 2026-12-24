@@ -39,7 +39,7 @@ public sealed class Match
         return true;
     }
 
-    /// <summary>いまできる行動の一覧。上乗せ額は0だけを挙げる。</summary>
+    /// <summary>いまできる行動の一覧。上乗せ額と賭け金は0だけを挙げる。</summary>
     public IReadOnlyList<GameAction> LegalActions()
     {
         if (!HumanTurn) return [];
@@ -83,6 +83,10 @@ public sealed class Match
             for (int m = -1; m < Data.Lanes; m++) all.Add(new Plan(m));
         if (v.CanGuard)
             for (int m = 0; m < Data.Lanes; m++) all.Add(new Guard(m));
+        if (v.CanScout)
+            for (int i = 0; i < Data.Lanes; i++)
+                for (int k = 0; k < v.Lanes[i].Cells.Length; k++)
+                    if (!v.Lanes[i].Cells[k].Mine && v.Lanes[i].Cells[k].Unit is { Revealed: false }) all.Add(new Scout(i, k));
         all.Add(new EndTurn());
         var why = Game.WhyNot(all);
         return all.Where((_, i) => why[i] == null).ToList();

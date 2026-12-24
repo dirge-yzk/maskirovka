@@ -32,6 +32,11 @@ while (!match.Game.Over)
             Console.Write($"上乗せ額（0〜{Data.MaxBluff}、空欄なら0）> ");
             if (int.TryParse(Console.ReadLine(), out int extra)) act = made with { Overpay = extra };
         }
+        if (act is Plan { Main: >= 0 } plan && match.WhyNot(plan with { Stake = 1 }) == null)
+        {
+            Console.Write($"賭け金（0〜{match.View.MaxStake}、空欄なら0）> ");
+            if (int.TryParse(Console.ReadLine(), out int stake)) act = plan with { Stake = stake };
+        }
     }
     if (match.Try(act) is { } why) Console.WriteLine("できません: " + why);
     ShowEvents();
@@ -57,8 +62,8 @@ void Board()
     if (v.EnemyReports.Count > 0) Console.WriteLine($"敵の前の番の生産: {v.EnemyReports[^1].Units}体、合計{v.EnemyReports[^1].Coins}コイン");
     if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻の戦線を伏せて選べます。主攻と囮の戦線には、同じ気配が出ます");
     string Signs(bool[] s) => string.Join("、", Enumerable.Range(0, Data.Lanes).Where(i => s[i]).Select(Names.Lane)) is { Length: > 0 } t ? t : "なし";
-    if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（囮かもしれません）  自分の予備: {(v.MyGuard < 0 ? "未定" : Names.Lane(v.MyGuard))}");
-    if (v.MySigns.Any(x => x)) Console.WriteLine($"自分が見せている気配: {Signs(v.MySigns)}  本当の主攻: {(v.MyMain < 0 ? "なし" : Names.Lane(v.MyMain))}");
+    if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（囮かもしれません）  作戦費: {v.EnemyPlanCoins}  自分の予備: {(v.MyGuard < 0 ? "未定" : Names.Lane(v.MyGuard))}");
+    if (v.MySigns.Any(x => x)) Console.WriteLine($"自分が見せている気配: {Signs(v.MySigns)}  本当の主攻: {(v.MyMain < 0 ? "なし" : Names.Lane(v.MyMain))}  賭け金: {v.MyStake}（敵に見える作戦費は{v.MyPlanCoins}）");
     Console.WriteLine("市場: " + string.Join("、", v.Market.Select(c => $"{Names.Of(c)}({Data.Price(c)})")));
     Console.WriteLine("手札: " + string.Join("、", v.Hand.Select(Names.Of)));
 }
@@ -76,6 +81,7 @@ string Text(GameAction a) => a switch
     FuelPush f => $"燃料投入({match.View.FuelCost}) → {Names.Lane(f.Lane)}",
     Plan p => $"作戦 主攻 → {(p.Main < 0 ? "なし" : Names.Lane(p.Main))}",
     Guard g => $"予備 → {Names.Lane(g.Lane)}",
+    Scout s => $"偵察({match.View.ScoutCost}) → {Names.Lane(s.Lane)}の左から{s.Cell + 1}マス目",
     _ => "ターン終了"
 };
 
@@ -93,8 +99,10 @@ void ShowEvents()
             EventKind.CellCaptured => $"{Names.Lane(e.Lane)}: {s}が1マス制圧",
             EventKind.DecoyExposed => $"{Names.Lane(e.Lane)}: {s}の部隊は囮だった{(e.Amount > 0 ? $"（{s}は{e.Amount}枚引く）" : "")}",
             EventKind.AttackSign => $"{Names.Lane(e.Lane)}: {s}の主攻の気配",
-            EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く",
-            EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ",
+            EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く{(e.Amount > 0 ? $"（賭け金{e.Amount}、先頭の攻撃力+{e.Amount}）" : "")}",
+            EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ{(e.Amount > 0 ? $"（賭け金{e.Amount}は失われた）" : "")}",
+            EventKind.PlanFunded => $"{s}の作戦費は合計{e.Amount}コイン",
+            EventKind.Scouted => $"{Names.Lane(e.Lane)}: {s}の偵察。{foe}の{Names.Kind(e.Unit!.Value)}を発見",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",
             EventKind.BombHit => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃が成功",

@@ -34,6 +34,8 @@ public sealed class Config
     public bool LastingDecoys = true;   // 囮が前線の手前で止まり、敵に暴かれると1枚引ける。本物の部隊にも上乗せできる
     public int PlanInterval = 3;        // 作戦：このターン数ごとに、主攻の戦線を伏せて選ぶ（0なら無効）
     public bool Feints = true;          // 気配：主攻と囮の戦線だけが、相手に同じ気配を見せる（false なら全戦線に気配が出て、手がかりにならない）
+    public int MaxStake = 3;            // 主攻の賭け金の上限（0なら無効）
+    public int ScoutCost = 2;           // 偵察：敵の気配がある戦線の伏せカードを1枚見る（0なら無効）
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }
@@ -191,8 +193,10 @@ public enum EventKind
     FightersLost,   // Zone, Lane（戦場のみ）, Amount。Side は失った側
     BombHit,        // Zone, Lane（戦場のみ）。Side は爆撃した側
     AttackSign,     // Lane。主攻か囮の気配が見えた。Side は気配を出した側
-    MainAttack,     // Lane。主攻が読まれずに成功した。Side は攻めた側
-    MainAttackRead, // Lane。主攻が敵の予備に読まれた。Side は読んだ側
+    PlanFunded,     // Amount（作戦費＝賭け金と、このターンの囮の支払いの合計）。内訳は見えない。Side は作戦を決めた側
+    Scouted,        // Lane, Cell, Unit。Side は偵察した側
+    MainAttack,     // Lane, Amount（賭け金）。主攻が読まれずに成功した。Side は攻めた側
+    MainAttackRead, // Lane, Amount（失われた賭け金）。主攻が敵の予備に読まれた。Side は読んだ側
     GameWon,        // Side
 }
 
@@ -201,7 +205,7 @@ public sealed record GameEvent(int Turn, Nation Side, EventKind Kind, int Lane =
 
 [JsonDerivedType(typeof(PlayCard), "play"), JsonDerivedType(typeof(BuyCard), "buy"), JsonDerivedType(typeof(Produce), "produce")]
 [JsonDerivedType(typeof(ProducePlane), "plane"), JsonDerivedType(typeof(MovePlane), "moveplane"), JsonDerivedType(typeof(DigTrench), "trench")]
-[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(EndTurn), "end")]
+[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(Scout), "scout"), JsonDerivedType(typeof(EndTurn), "end")]
 public abstract record GameAction;
 public sealed record PlayCard(Card Card, int Lane = 0, Card? Trash = null, Card? Gain = null) : GameAction;
 public sealed record BuyCard(Card Card) : GameAction;
@@ -215,8 +219,10 @@ public sealed record Transfer(int FromLane, int Cell, int ToLane) : GameAction;
 public sealed record Relieve(int Lane) : GameAction;
 /// <summary>燃料投入。コインを払い、その戦線をもう一度動かす。各戦線、1ターン1回。</summary>
 public sealed record FuelPush(int Lane) : GameAction;
-/// <summary>作戦。主攻の戦線（-1なら攻めない）を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。</summary>
-public sealed record Plan(int Main) : GameAction;
+/// <summary>作戦。主攻の戦線（-1なら攻めない）を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。Stake は伏せた賭け金で、成功すると先頭の攻撃力がその分上がる。</summary>
+public sealed record Plan(int Main, int Stake = 0) : GameAction;
 /// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。</summary>
 public sealed record Guard(int Lane) : GameAction;
+/// <summary>偵察。敵の気配がある戦線の、伏せカードを1枚公開させる。1ターン1回。</summary>
+public sealed record Scout(int Lane, int Cell) : GameAction;
 public sealed record EndTurn : GameAction;
