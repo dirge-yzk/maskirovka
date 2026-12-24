@@ -105,6 +105,7 @@ void ShowEvents()
             EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く",
             EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
+            EventKind.BomberShotDown when match.Game.Config.SkyLane => e.Lane < 0 ? $"空: {s}の爆撃機が撃墜された" : $"{Names.Lane(e.Lane)}: {foe}の対空射撃。{s}の爆撃機が撃墜された",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",
             EventKind.FightersLost when match.Game.Config.SkyLane => $"空: {s}の戦闘機が撃墜された",
             EventKind.SkyShifted => $"空: 制空権が{s}の側へ動いた",

@@ -28,6 +28,8 @@ public sealed class PlayerView
     public required int Sky { get; init; }         // 制空権の段階（-2〜2。正なら自分が優勢）
     public required bool CanRecon { get; init; }   // いま偵察できる（伏せカードの有無は問わない）
     public required bool CanStrike { get; init; }  // いま対地攻撃できる（標的の有無は問わない）
+    public required bool AntiAir { get; init; }    // 対戦車砲が対地攻撃の爆撃機を撃墜する
+    public required bool BombCover { get; init; }  // 塹壕が対地攻撃を軽減する
     public required int FighterCost { get; init; } // 値引きを含む
     public required int Actions { get; init; }
     public required bool TrenchDug { get; init; }
@@ -68,7 +70,7 @@ public sealed class PlayerView
             EnemyPurchases = g.Players[(int)foe].Purchases.ToArray(),
             MyPlanes = p.Planes.Select(x => new PlaneView(x.Type, x.Zone, x.Lane, x.Hp, x.Revealed)).ToArray(),
             EnemyPlanes = g.Players[(int)foe].Planes.Select(x => new PlaneView(all || x.Revealed ? x.Type : null, x.Zone, all ? x.Lane : -1, all || x.Revealed ? x.Hp : 0, x.Revealed)).ToArray(),
-            SkyLane = g.Config.SkyLane, Sky = g.Sky(me), FighterCost = g.PlaneCost(me, PlaneType.Fighter),
+            SkyLane = g.Config.SkyLane, Sky = g.Sky(me), FighterCost = g.PlaneCost(me, PlaneType.Fighter), AntiAir = g.Config.AntiAir, BombCover = g.Config.BombCover,
             CanRecon = g.Config is { Air: true, SkyLane: true } && !p.ReconDone && g.Sky(me) >= 1,
             CanStrike = g.Config is { Air: true, SkyLane: true } && !p.StrikeDone && g.Sky(me) >= Data.StrikeSky && p.Planes.Any(x => x.Type == PlaneType.Bomber),
             Air = g.Config.Air, Combos = g.Config.Combos, PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,

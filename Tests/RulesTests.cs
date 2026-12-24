@@ -534,6 +534,35 @@ public class RulesTests
         Assert.DoesNotContain(g.Log, e => e.Unit != null); // 正体は記録に残らない
     }
 
+    [Theory]
+    [InlineData(4, true)]   // 前線
+    [InlineData(5, true)]   // すぐ後ろ（伏せたまま）
+    [InlineData(6, false)]  // その後ろからは届かない
+    public void AntiTankShootsDownStrikingBomber(int cell, bool shot)
+    {
+        var g = New();
+        Fly(g, Nation.Germany, PlaneType.Fighter, PlaneType.Bomber);
+        End(g, 4);
+        Put(g, 1, 4, UnitType.HeavyTank); Put(g, 1, cell, UnitType.AntiTank);
+        int before = g.Lanes[1].Cells[4].Unit!.Hp;
+        g.Apply(new AirStrike(1));
+        Assert.Equal(shot ? 1 : 2, g.Players[0].Planes.Count);
+        Assert.Equal(2, g.Sky(Nation.Germany)); // 制空権は動かない
+        Assert.Equal(shot ? before : before - 3, g.Lanes[1].Cells[4].Unit!.Hp); // 撃墜されると攻撃は届かない
+        if (cell > 4) Assert.Equal(shot, g.Lanes[1].Cells[cell].Unit!.Revealed);
+    }
+
+    [Fact]
+    public void TrenchSoftensAirStrike()
+    {
+        var g = New();
+        Fly(g, Nation.Germany, PlaneType.Fighter, PlaneType.Bomber);
+        End(g, 4);
+        Put(g, 1, 4, UnitType.Infantry, trench: true);
+        g.Apply(new AirStrike(1));
+        Assert.Equal(1, g.Lanes[1].Cells[4].Unit!.Hp);
+    }
+
     [Fact]
     public void ReconCannotSeeThroughAttackSigns()
     {

@@ -314,8 +314,19 @@ public sealed class Game
         Need(HasTarget(Current, new Aircraft(PlaneType.Bomber, Zone.Battlefield, a.Lane)), "攻撃できる部隊がいません");
         bomber!.Revealed = true;
         p.StrikeDone = true;
+        var lane = Lanes[a.Lane]; var foe = Other(Current);
+        int front = lane.Front(foe);
+        // 対空射撃：爆撃機は失われ、攻撃も届かない。伏せていた対戦車砲は公開される
+        var gun = Config.AntiAir ? new[] { front, front - Lane.Dir(foe) }.Where(i => lane.Owns(foe, i)).Select(i => lane.Cells[i].Unit).FirstOrDefault(u => u?.Type == UnitType.AntiTank) : null;
+        if (gun != null)
+        {
+            gun.Revealed = true;
+            p.Planes.Remove(bomber);
+            Emit(Current, EventKind.BomberShotDown, a.Lane, zone: Zone.Battlefield);
+            return;
+        }
         Emit(Current, EventKind.BombHit, a.Lane, zone: Zone.Battlefield);
-        Damage(Current, Lanes[a.Lane], Data.BombDamage, ranged: true);
+        Damage(Current, lane, Data.BombDamage - (Config.BombCover && lane.Cells[front].Trench ? Data.TrenchCover : 0), ranged: true);
         Bombed?.Invoke(Current, Zone.Battlefield);
     }
 

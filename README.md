@@ -21,8 +21,8 @@ dotnet run --project Sim -c Release -- why 400 npc_weights.txt              # �
 dotnet run --project Sim -c Release -- length 300 npc_weights.txt           # 収入と燃料投入が、試合の長さに与える影響
 dotnet run --project Sim -c Release -- fog 1000 npc_weights.txt             # 伏せカード、作戦、囮の価値
 dotnet run --project Sim -c Release -- arena 200 重み1 重み2 ...             # 重みどうしの総当たり
-dotnet run --project Sim -c Release -- train 120 出力 npc_weights.txt [see|blind|solo]
+dotnet run --project Sim -c Release -- train 120 出力 npc_weights.txt [see|blind|solo|ground]
 ```
-`train` は時間で打ち切るため、結果は毎回変わる。`see` は霧の透視、`blind` は敵編成の無視、`solo` は比較用（条件そのまま）。`report` と `train` は、`nodecoy` で囮を、`noplan` で作戦を、`nofeint` で気配を、`nobarrage` で砲兵の先制射撃を、`nodugin` で塹壕の砲撃軽減と対戦車砲の体力を、`nosky` で空の戦線を旧ルールに戻せる。
+`train` は時間で打ち切るため、結果は毎回変わる。`see` は霧の透視、`blind` は敵編成の無視、`solo` は比較用（条件そのまま）、`ground` は航空機を作らない側がどこまで対抗できるか。`report` と `train` は、`nodecoy` で囮を、`noplan` で作戦を、`nofeint` で気配を、`nobarrage` で砲兵の先制射撃を、`nodugin` で塹壕の砲撃軽減と対戦車砲の体力を、`nosky` で空の戦線を、`noflak` で対空射撃を、`nocover` で塹壕の対地軽減を旧ルールに戻せる。
 
 `npc_weights.txt` は `Rules` に組み込まれる。鍛え直したら上書きしてビルドし直す。

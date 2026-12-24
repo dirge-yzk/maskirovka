@@ -37,6 +37,8 @@ public sealed class Config
     public bool ArtilleryFirst = true;  // 準備砲撃：砲兵が前線の部隊より先に撃つ（false なら後に撃つ）
     public bool DugIn = true;           // 塹壕が砲兵のダメージを軽減し、対戦車砲の体力が3になる（false なら軽減なし、体力1）
     public bool SkyLane = true;         // 空の戦線：航空機が残り、制空権を奪い合う（false なら空域ごとの1回限りの任務）
+    public bool AntiAir = true;         // 対空射撃：前線かすぐ後ろの対戦車砲が、対地攻撃に来た爆撃機を撃墜し、攻撃を防ぐ
+    public bool BombCover = true;       // 塹壕が対地攻撃のダメージを軽減する
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }
@@ -54,7 +56,7 @@ public static class Data
     public const int StrikeSky = 2;      // 対地攻撃に必要な段階（偵察は1段階から）
     public const int SkyDiscount = 1;    // 空で押されている側の、戦闘機の値引き
     public const int FortifyRepair = 3;
-    public const int TrenchCover = 1;    // 塹壕にいる部隊が砲兵から受けるダメージの軽減
+    public const int TrenchCover = 1;    // 塹壕にいる部隊が砲兵や対地攻撃から受けるダメージの軽減
     public const int MaxBluff = 8;
     public const int RequisitionCoins = 4;
     public const int LureDraw = 2;       // 敵の予備が囮に引っかかったとき、囮を出した側が引く枚数
@@ -199,7 +201,7 @@ public enum EventKind
     DecoyExposed,   // Lane, Cell, Amount（出した側が引いた枚数）。Side は囮を出した側
     TrenchDug,      // Lane, Cell
     FuelPushed,     // Lane
-    BomberShotDown, // Zone, Lane（戦場のみ）。Side は爆撃機を失った側
+    BomberShotDown, // Zone, Lane（戦場のみ。空の戦線では、対空射撃なら戦線、空戦なら -1）。Side は爆撃機を失った側
     FightersLost,   // Zone, Lane（戦場のみ）, Amount。Side は失った側
     BombHit,        // Zone, Lane（戦場のみ）。Side は爆撃した側
     AttackSign,     // Lane。主攻か囮の気配が見えた。Side は気配を出した側
@@ -235,6 +237,6 @@ public sealed record Plan(int Main) : GameAction;
 public sealed record Guard(int Lane) : GameAction;
 /// <summary>偵察。制空権が1段階以上なら、その戦線で最も前線に近い伏せカードを1枚公開する。1ターン1回、無料。</summary>
 public sealed record Recon(int Lane) : GameAction;
-/// <summary>対地攻撃。制空権が2段階で爆撃機がいれば、その戦線の敵の先頭にダメージを与える。1ターン1回、無料。</summary>
+/// <summary>対地攻撃。制空権が2段階で爆撃機がいれば、その戦線の敵の先頭にダメージを与える。前線かすぐ後ろに対戦車砲がいれば、爆撃機は撃墜される。1ターン1回、無料。</summary>
 public sealed record AirStrike(int Lane) : GameAction;
 public sealed record EndTurn : GameAction;

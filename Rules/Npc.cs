@@ -214,7 +214,9 @@ public sealed class Npc(Brain w, int seed)
     {
         if (!v.CanRecon || w.NoRecon) return null;
         int i = Enumerable.Range(0, Data.Lanes).Where(k => !v.Feints || !v.EnemySigns[k])
-            .OrderByDescending(k => v.Lanes[k].Cells.Count(c => !c.Mine && c.Unit is { Revealed: false })).FirstOrDefault(-1);
+            // 対地攻撃の前に、すぐ後ろの対戦車砲を確かめたい戦線を優先する
+            .OrderByDescending(k => v.CanStrike && FlakRisk(v, v.Lanes[k]) is > 0 and < 1 ? BombWorth(v, k) : 0)
+            .ThenByDescending(k => v.Lanes[k].Cells.Count(c => !c.Mine && c.Unit is { Revealed: false })).FirstOrDefault(-1);
         if (i < 0) return null;
         // 透視の検証では Type が常に見えるので、公開済みかどうかで判断する
         if (!v.Lanes[i].Cells.Any(c => !c.Mine && c.Unit is { Revealed: false })) return null;
@@ -224,8 +226,22 @@ public sealed class Npc(Brain w, int seed)
     GameAction? Bomb(PlayerView v)
     {
         if (!v.CanStrike || w.NoStrike) return null;
-        int i = Enumerable.Range(0, Data.Lanes).MaxBy(k => BombWorth(v, k));
-        return BombWorth(v, i) > 0 ? new AirStrike(i) : null;
+        double Worth(int k)
+        {
+            double risk = FlakRisk(v, v.Lanes[k]);
+            return (1 - risk) * BombWorth(v, k) - risk * Data.Cost(PlaneType.Bomber);
+        }
+        int i = Enumerable.Range(0, Data.Lanes).MaxBy(Worth);
+        return Worth(i) > 0 ? new AirStrike(i) : null;
+    }
+
+    /// <summary>対地攻撃で爆撃機が撃墜される見込み。すぐ後ろの伏せカードは、対戦車砲かもしれない。</summary>
+    static double FlakRisk(PlayerView v, LaneView l)
+    {
+        if (!v.AntiAir) return 0;
+        int back = l.EnemyFront + l.Dir;
+        var rear = back >= 0 && back < l.Cells.Length ? l.Cells[back].Unit : null;
+        return l.Cells[l.EnemyFront].Unit?.Type == UnitType.AntiTank || rear?.Type == UnitType.AntiTank ? 1 : rear is { Type: null } ? 0.25 : 0;
     }
 
     GameAction? Play(PlayerView v, double[] need)
@@ -369,7 +385,7 @@ public sealed class Npc(Brain w, int seed)
     {
         var l = v.Lanes[i];
         if (l.EnemyOwned <= 1 || l.Cells[l.EnemyFront].Unit is not { Type: { } t } u) return 0;
-        double s = Data.Cost(t) * Math.Min(1, (double)Data.BombDamage / u.Hp);
+        double s = Data.Cost(t) * Math.Min(1, (double)(Data.BombDamage - (v.SkyLane && v.BombCover && l.Cells[l.EnemyFront].Trench ? Data.TrenchCover : 0)) / u.Hp);
         return s + (t == UnitType.AntiTank && l.Cells[l.MyFront].Unit?.Type is { } me && Data.IsTank(me) ? 4 : 0);
     }
 
@@ -414,7 +430,7 @@ public sealed class Npc(Brain w, int seed)
         {
             int mine = v.MyPlanes.Count(p => p.Type == PlaneType.Fighter), bombers = v.MyPlanes.Length - mine;
             double f = w[Brain.P.Fighter0] + w[Brain.P.FighterGap] * (v.EnemyPlanes.Length - mine) + w[Brain.P.SkyHold] * (mine == 0 ? Data.MaxSky - v.Sky : 0);
-            double b = w[Brain.P.Bomber0] - w[Brain.P.BomberGap] * (Data.StrikeSky - v.Sky) + w[Brain.P.BombValue] * (Enumerable.Range(0, Data.Lanes).Max(i => BombWorth(v, i)) - Data.Cost(PlaneType.Bomber)) - 6 * bombers;
+            double b = w[Brain.P.Bomber0] - w[Brain.P.BomberGap] * (Data.StrikeSky - v.Sky) + w[Brain.P.BombValue] * (Enumerable.Range(0, Data.Lanes).Max(i => (1 - FlakRisk(v, v.Lanes[i])) * BombWorth(v, i)) - Data.Cost(PlaneType.Bomber)) - 6 * bombers;
             bool okF = v.Coins >= v.FighterCost && !w.BanPlanes.Contains(PlaneType.Fighter) && f > w[Brain.P.Land];
             bool okB = v.Coins >= Data.Cost(PlaneType.Bomber) && !w.BanPlanes.Contains(PlaneType.Bomber) && b > w[Brain.P.Land];
             if (okB && (!okF || b >= f)) return new ProducePlane(PlaneType.Bomber, Zone.Battlefield);

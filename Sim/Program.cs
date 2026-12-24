@@ -3,8 +3,8 @@ using FogFront.Rules;
 
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
-// 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、nobarrage は砲兵の先制射撃を、nodugin は塹壕の砲撃軽減と対戦車砲の体力を、nosky は空の戦線を、旧ルールに戻す
-Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), ArtilleryFirst = !args.Contains("nobarrage"), DugIn = !args.Contains("nodugin"), SkyLane = !args.Contains("nosky") };
+// 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、nobarrage は砲兵の先制射撃を、nodugin は塹壕の砲撃軽減と対戦車砲の体力を、nosky は空の戦線を、noflak は対空射撃を、nocover は塹壕の対地軽減を、旧ルールに戻す
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), ArtilleryFirst = !args.Contains("nobarrage"), DugIn = !args.Contains("nodugin"), SkyLane = !args.Contains("nosky"), AntiAir = !args.Contains("noflak"), BombCover = !args.Contains("nocover") };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {
@@ -62,11 +62,12 @@ if (mode == "train")
     double seconds = double.Parse(args[1]); string path = args[2];
     var best = args.Length > 3 && File.Exists(args[3]) ? Brain.Load(File.ReadAllText(args[3])) : new Brain();
     var pool = args.Skip(3).Where(File.Exists).Select(f => Brain.Load(File.ReadAllText(f))).Append(new()).ToList();
-    bool see = args.Contains("see"), blind = args.Contains("blind"), solo = args.Contains("solo"), air = !args.Contains("noair");
+    bool see = args.Contains("see"), blind = args.Contains("blind"), ground = args.Contains("ground"), solo = ground || args.Contains("solo"), air = !args.Contains("noair");
     bool combos = !args.Contains("nocombo"), offensive = !args.Contains("nooff");
     bool plans = args.Contains("plans"); // see と合わせると、作戦も見える
     Func<Config> cfg = () => { var c = Fresh(); (c.Air, c.Combos, c.Offensive, c.SeesThroughFog, c.SeesPlans) = (air, combos, offensive, [see, see], [see && plans, see && plans]); return c; };
     var fixedFoe = best;
+    if (ground) { best = best.Clone(); best.BanPlanes = [PlaneType.Fighter, PlaneType.Bomber]; } // 空を捨てた側が、どこまで対抗できるか
     if (blind) { best = best.Clone(); best.IgnoreEnemy = true; }
     var rng = new Random(see ? 5 : 4); var sw = Stopwatch.StartNew(); int step = 0, ok = 0, off = 1_000_000;
     // see の学習では、霧の中で戦う元の重みを相手に固定する
@@ -80,7 +81,7 @@ if (mode == "train")
         if (Eval(cand, 800, off + 500) - Eval(best, 800, off + 500) < 0.015) continue;
         best = cand; ok++; if (ok % 3 == 0) pool.Add(best);
     }
-    if (see || blind || solo) Console.WriteLine($"{(see ? "透視" : blind ? "敵編成無視" : "条件そのまま")}で鍛え直した側の、元のNPCへの勝率 {Rate(best, fixedFoe, 2000, 90_000_000, cfg):P1}");
+    if (see || blind || solo) Console.WriteLine($"{(see ? "透視" : blind ? "敵編成無視" : ground ? "空を使わず" : "条件そのまま")}で鍛え直した側の、元のNPCへの勝率 {Rate(best, fixedFoe, 2000, 90_000_000, cfg):P1}");
     File.WriteAllText(path, best.Save());
     Console.WriteLine($"{step} 回試行 {ok} 回改善 / 初期NPCへの勝率 {Rate(best, new(), 1000, 0, () => new() { Air = air, Combos = combos, Offensive = offensive }):P1}");
     return;
