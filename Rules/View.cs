@@ -4,7 +4,7 @@ namespace FogFront.Rules;
 public sealed record UnitView(UnitType? Type, int Hp, int BornTurn, bool Revealed);
 public sealed record PlaneView(PlaneType? Type, Zone Zone, int Lane, int Hp = 0, bool Revealed = false);
 public sealed record CellView(bool Mine, UnitView? Unit, bool Trench, int Durability);
-public sealed record LaneView(CellView[] Cells, int MyFront, int EnemyFront, int Landing, int RailLanding, int Dir, int MyOwned, int EnemyOwned);
+public sealed record LaneView(CellView[] Cells, int MyFront, int EnemyFront, int Landing, int RailLanding, int Dir, int MyOwned, int EnemyOwned, bool EnemyPinned = false); // EnemyPinned は、浸透で敵の次の前進を止めている
 
 /// <summary>片方のプレイヤーに見えてよい情報だけの写し。NPCも画面もこれだけを使う。</summary>
 public sealed class PlayerView
@@ -55,6 +55,10 @@ public sealed class PlayerView
     public required bool[] EnemySigns { get; init; } // 敵の気配（戦線ごと）。主攻か囮のどちらか
     public required int MyMain { get; init; }      // 伏せた主攻の戦線（-1 はなし）
     public required int MyGuard { get; init; }     // 伏せた予備の戦線（-1 はなし）
+    public required PlanKind MyKind { get; init; } // 伏せた作戦の種類（MyMain が -1 なら意味はない）
+    public required bool MyCounter { get; init; }  // 予備ではなく反撃を選んだ（MyGuard が -1 なら意味はない）
+    public required bool PlanKinds { get; init; }
+    public required PlanKind? EnemyKind { get; init; } // 検証専用。通常は常に null
     public required int EnemyMain { get; init; }   // 検証専用。通常は常に -1
 
     public static PlayerView Of(Game g, Nation me)
@@ -81,7 +85,8 @@ public sealed class PlayerView
             NextPlanTurn = g.Config.PlanInterval > 0 ? (g.Turn + g.Config.PlanInterval - 1) / g.Config.PlanInterval * g.Config.PlanInterval : 0,
             CanGuard = g.Players[(int)foe].Pending && p.Guard < 0, Feints = g.Config.Feints, ArtilleryFirst = g.Config.ArtilleryFirst, DugIn = g.Config.DugIn,
             MySigns = [.. p.Signs], EnemySigns = [.. g.Players[(int)foe].Signs],
-            MyMain = p.Main, MyGuard = p.Guard,
+            MyMain = p.Main, MyGuard = p.Guard, MyKind = p.Kind, MyCounter = p.Counter, PlanKinds = g.Config.PlanKinds,
+            EnemyKind = g.Config.SeesPlans[(int)me] ? g.Players[(int)foe].Kind : null,
             EnemyMain = g.Config.SeesPlans[(int)me] ? g.Players[(int)foe].Main : -1,
             Lanes = g.Lanes.Select(l => new LaneView(
                 l.Cells.Select((c, i) =>
@@ -92,7 +97,7 @@ public sealed class PlayerView
                         c.Unit == null ? null : new UnitView(visible ? c.Unit.Type : null, visible ? c.Unit.Hp : 0, c.Unit.BornTurn, c.Unit.Revealed),
                         c.Trench, c.Durability);
                 }).ToArray(),
-                l.Front(me), l.Front(foe), l.Landing(me, false), l.Landing(me, true), Lane.Dir(me), l.Owned(me), l.Owned(foe))).ToArray()
+                l.Front(me), l.Front(foe), l.Landing(me, false), l.Landing(me, true), Lane.Dir(me), l.Owned(me), l.Owned(foe), l.Pinned[(int)foe])).ToArray()
         };
     }
 }

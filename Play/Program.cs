@@ -61,10 +61,10 @@ void Board()
     }
     else Console.WriteLine("航空: 自軍 " + string.Join("、", v.MyPlanes.Select(p => $"{Names.Of(p.Type!.Value, v.Me)}（{Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}）")) + " / 敵 " + string.Join("、", v.EnemyPlanes.GroupBy(p => p.Zone).Select(g => $"{Names.Of(g.Key)}に{g.Count()}機")));
     if (v.EnemyReports.Count > 0) Console.WriteLine($"敵の前の番の生産: {v.EnemyReports[^1].Units}体、合計{v.EnemyReports[^1].Coins}コイン");
-    if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻の戦線を伏せて選べます。主攻と囮の戦線には、同じ気配が出ます");
+    if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻の戦線と種類を伏せて選べます。主攻と囮の戦線には、同じ気配が出ます");
     string Signs(bool[] s) => string.Join("、", Enumerable.Range(0, Data.Lanes).Where(i => s[i]).Select(Names.Lane)) is { Length: > 0 } t ? t : "なし";
-    if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（囮かもしれません）  自分の予備: {(v.MyGuard < 0 ? "未定" : Names.Lane(v.MyGuard))}");
-    if (v.MySigns.Any(x => x)) Console.WriteLine($"自分が見せている気配: {Signs(v.MySigns)}  本当の主攻: {(v.MyMain < 0 ? "なし" : Names.Lane(v.MyMain))}");
+    if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（囮かもしれません）  自分の備え: {(v.MyGuard < 0 ? "未定" : $"{Names.Lane(v.MyGuard)}に{Names.OfGuard(v.MyCounter)}")}");
+    if (v.MySigns.Any(x => x)) Console.WriteLine($"自分が見せている気配: {Signs(v.MySigns)}  本当の主攻: {(v.MyMain < 0 ? "なし" : $"{Names.Lane(v.MyMain)}に{Names.Of(v.MyKind)}")}");
     Console.WriteLine("市場: " + string.Join("、", v.Market.Select(c => $"{Names.Of(c)}({Data.Price(c)})")));
     Console.WriteLine("手札: " + string.Join("、", v.Hand.Select(Names.Of)));
 }
@@ -83,8 +83,8 @@ string Text(GameAction a) => a switch
     Transfer t => $"転進 {Names.Lane(t.FromLane)}の左から{t.Cell + 1}マス目 → {Names.Lane(t.ToLane)}",
     Relieve r => $"交代 {Names.Lane(r.Lane)}の前線と後続",
     FuelPush f => $"燃料投入({match.View.FuelCost}) → {Names.Lane(f.Lane)}",
-    Plan p => $"作戦 主攻 → {(p.Main < 0 ? "なし" : Names.Lane(p.Main))}",
-    Guard g => $"予備 → {Names.Lane(g.Lane)}",
+    Plan p => p.Main < 0 ? "作戦 主攻 → なし" : $"作戦 {Names.Of(p.Kind)} → {Names.Lane(p.Main)} … {Names.Describe(p.Kind)}",
+    Guard g => $"{Names.OfGuard(g.Counter)} → {Names.Lane(g.Lane)} … {Names.DescribeGuard(g.Counter)}",
     _ => "ターン終了"
 };
 
@@ -102,8 +102,8 @@ void ShowEvents()
             EventKind.CellCaptured => $"{Names.Lane(e.Lane)}: {s}が1マス制圧",
             EventKind.DecoyExposed => $"{Names.Lane(e.Lane)}: {s}の部隊は囮だった{(e.Amount > 0 ? $"（{s}は{e.Amount}枚引く）" : "")}",
             EventKind.AttackSign => $"{Names.Lane(e.Lane)}: {s}の主攻の気配",
-            EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く",
-            EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ",
+            EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の{Names.Of((PlanKind)e.Amount)}が成功。{(PlanKind)e.Amount switch { PlanKind.Assault => "もう一度動く", PlanKind.Attrition => $"先頭に{Data.AttritionDamage}ダメージ", _ => "伏せカードを公開し、次の前進を止める" }}",
+            EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の{Names.OfGuard((PlanKind)e.Amount != PlanKind.Assault)}が、{foe}の{Names.Of((PlanKind)e.Amount)}を止める",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
             EventKind.BomberShotDown when match.Game.Config.SkyLane => e.Lane < 0 ? $"空: {s}の爆撃機が撃墜された" : $"{Names.Lane(e.Lane)}: {foe}の対空射撃。{s}の爆撃機が撃墜された",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",

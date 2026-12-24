@@ -83,9 +83,12 @@ public sealed class Match
                 for (int i = 0; i < (z == Zone.Battlefield ? Data.Lanes : 1); i++) all.Add(new MovePlane(k, z, i));
         }
         if (v.CanPlan)
-            for (int m = -1; m < Data.Lanes; m++) all.Add(new Plan(m));
+        {
+            all.Add(new Plan(-1));
+            all.AddRange(from m in Enumerable.Range(0, Data.Lanes) from k in Enum.GetValues<PlanKind>() select new Plan(m, k));
+        }
         if (v.CanGuard)
-            for (int m = 0; m < Data.Lanes; m++) all.Add(new Guard(m));
+            for (int m = 0; m < Data.Lanes; m++) all.AddRange([new Guard(m), new Guard(m, true)]);
         all.Add(new EndTurn());
         var why = Game.WhyNot(all);
         return all.Where((_, i) => why[i] == null).ToList();

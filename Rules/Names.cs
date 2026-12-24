@@ -53,6 +53,15 @@ public static class Names
         Card.TotalWar => "2コイン。このターンに先に使った行動カード1枚ごとに+1コイン",
         _ => "選んだ1本の戦線を、その場でもう一度動かす"
     };
+    public static string Of(PlanKind k) => k switch { PlanKind.Assault => "強襲", PlanKind.Attrition => "消耗", _ => "浸透" };
+    public static string Describe(PlanKind k) => k switch
+    {
+        PlanKind.Assault => "主攻の戦線がもう一度動く。予備に止められる",
+        PlanKind.Attrition => $"敵の先頭に{Data.AttritionDamage}ダメージ。反撃に止められる",
+        _ => "敵の伏せカードをすべて公開し、次の前進を止める。反撃に止められる"
+    };
+    public static string OfGuard(bool counter) => counter ? "反撃" : "予備";
+    public static string DescribeGuard(bool counter) => counter ? "消耗と浸透を止める。強襲は止められない" : "強襲を止める。消耗と浸透は止められない";
     public static string Describe(PlaneType p) => p == PlaneType.Fighter
         ? "空戦に強い。爆撃機の前に出て、制空権を取る"
         : $"空戦に弱い。制空権が{Data.StrikeSky}段階あれば、毎ターン地上の先頭に{Data.BombDamage}ダメージ。対戦車砲に撃墜される";

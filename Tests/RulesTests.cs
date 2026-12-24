@@ -391,6 +391,61 @@ public class RulesTests
     }
 
     [Theory]
+    [InlineData(PlanKind.Assault, false, true)]
+    [InlineData(PlanKind.Assault, true, false)]
+    [InlineData(PlanKind.Attrition, false, false)]
+    [InlineData(PlanKind.Attrition, true, true)]
+    [InlineData(PlanKind.Infiltration, false, false)]
+    [InlineData(PlanKind.Infiltration, true, true)]
+    public void ReserveStopsAssaultAndCounterStopsTheOthers(PlanKind kind, bool counter, bool stopped)
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 2, 3, UnitType.HeavyTank);
+        g.Apply(new Plan(2, kind));
+        End(g);
+        Assert.Null(PlayerView.Of(g, Nation.Soviet).EnemyKind); // 種類は相手に見えない
+        g.Apply(new Guard(2, counter));
+        End(g);
+        Assert.Equal(stopped ? 3 : 6, g.Lanes[2].Cells[3].Unit!.Hp);
+        var e = Assert.Single(g.Log, e => e.Kind is EventKind.MainAttack or EventKind.MainAttackRead);
+        Assert.Equal(stopped ? EventKind.MainAttackRead : EventKind.MainAttack, e.Kind);
+        Assert.Equal((int)kind, e.Amount);
+    }
+
+    [Fact]
+    public void AttritionHurtsTheEnemyLeadEvenInATrench()
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 2, 3, UnitType.Infantry);
+        g.Apply(new Plan(2, PlanKind.Attrition));
+        End(g);
+        Put(g, 2, 4, UnitType.Infantry, trench: true);
+        End(g);
+        Assert.Equal(1, g.Lanes[2].Cells[4].Unit!.Hp); // 歩兵どうしは塹壕で効かないが、消耗は通る
+    }
+
+    [Fact]
+    public void InfiltrationRevealsTheLaneAndPinsItForOneTurn()
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 2, 3, UnitType.AntiTank); Put(g, 2, 7, UnitType.Infantry); Put(g, 1, 7, UnitType.Infantry);
+        g.Apply(new Plan(2, PlanKind.Infiltration));
+        End(g, 2); // ソ連の手番で1マス進んでから、ドイツの浸透
+        var v = PlayerView.Of(g, Nation.Germany);
+        int at = Array.FindIndex(g.Lanes[2].Cells, c => c.Unit?.Type == UnitType.Infantry);
+        Assert.Equal(UnitType.Infantry, v.Lanes[2].Cells[at].Unit!.Type);
+        Assert.True(v.Lanes[2].EnemyPinned);
+        End(g);
+        Assert.NotNull(g.Lanes[2].Cells[at].Unit);     // 足止め
+        Assert.NotNull(g.Lanes[1].Cells[at - 1].Unit); // ほかの戦線は進む
+        End(g, 2);
+        Assert.NotNull(g.Lanes[2].Cells[at - 1].Unit); // 次の番には動ける
+    }
+
+    [Theory]
     [InlineData(-1, 0)] // 予備を置かない
     [InlineData(2, 0)]  // 主攻を読む
     [InlineData(0, 2)]  // 囮に引っかかる

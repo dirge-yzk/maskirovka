@@ -14,6 +14,7 @@ public sealed class PlayerState
     public double IncomeScale = 1;
     public bool LastLevy;
     public int Main = -1, Guard = -1; // 伏せた主攻と予備（-1 はなし）
+    public PlanKind Kind; public bool Counter; // 伏せた作戦の種類と、予備ではなく反撃を選んだか
     public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
     public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
     public bool CanRecruit => Manpower > 0 || !LastLevy;
@@ -385,7 +386,8 @@ public sealed class Game
         Need(IsPlanTurn, $"作戦は{Config.PlanInterval}ターンごとです");
         Need(!p.Planned, "作戦はもう決めています");
         Need(a.Main >= -1 && a.Main < Lanes.Length, "戦線の指定が不正です");
-        (p.Main, p.Planned, p.Pending) = (a.Main, true, true);
+        Need(Enum.IsDefined(a.Kind) && (Config.PlanKinds || a.Kind == PlanKind.Assault), "その種類の作戦は選べません");
+        (p.Main, p.Kind, p.Planned, p.Pending) = (a.Main, a.Kind, true, true);
         for (int i = 0; i < Lanes.Length; i++)
         {
             p.Signs[i] = !Config.Feints || i == a.Main || DecoyCell(Current, i) != null;
@@ -398,7 +400,8 @@ public sealed class Game
         Need(Players[1 - (int)Current].Pending, "敵の作戦がありません");
         Need(p.Guard < 0, "予備はもう決めています");
         Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
-        p.Guard = a.Lane;
+        Need(Config.PlanKinds || !a.Counter, "反撃は無効です");
+        (p.Guard, p.Counter) = (a.Lane, a.Counter);
     }
 
     /// <summary>その戦線で、最も前線に近い自分の囮がいるマス。</summary>
@@ -450,6 +453,7 @@ public sealed class Game
         else if (Config.Air) AirPhase(s);
         for (int li = 0; li < Lanes.Length && Winner == null; li++) ResolveLane(s, li);
         if (Winner == null) MainAttack(s);
+        foreach (var l in Lanes) l.Pinned[(int)s] = false; // 足止めは自動処理の間だけ。攻勢や燃料投入なら動ける
     }
 
     /// <summary>前のターンに伏せた主攻の結果。偽の気配を出していた囮は、ここで役目を終えて消える。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
@@ -458,6 +462,8 @@ public sealed class Game
         var me = Players[(int)s]; var foe = Players[1 - (int)s];
         if (!me.Pending) return;
         int main = me.Main, guard = foe.Guard;
+        // 予備は強襲を、反撃は消耗と浸透を止める
+        var kind = me.Kind; bool stopped = main == guard && foe.Counter == (kind != PlanKind.Assault);
         me.Main = foe.Guard = -1;
         me.Pending = false;
         for (int i = 0; i < Lanes.Length; i++)
@@ -472,14 +478,17 @@ public sealed class Game
             me.Signs[i] = false;
         }
         if (main < 0) return;
-        if (main != guard)
+        var lane = Lanes[main]; int front = lane.Front(s);
+        if (!stopped)
         {
-            Emit(s, EventKind.MainAttack, main);
-            ResolveLane(s, main);
+            Emit(s, EventKind.MainAttack, main, amount: (int)kind);
+            if (kind == PlanKind.Assault) ResolveLane(s, main);
+            else if (lane.Cells[front].Unit == null) return; // 先頭に部隊がいなければ、消耗と浸透は何も起こさない
+            else if (kind == PlanKind.Attrition) Damage(s, lane, Data.AttritionDamage, ranged: true);
+            else Infiltrate(s, lane);
             return;
         }
-        Emit(Other(s), EventKind.MainAttackRead, main);
-        var lane = Lanes[main]; int front = lane.Front(s);
+        Emit(Other(s), EventKind.MainAttackRead, main, amount: (int)kind);
         if (lane.Cells[front].Unit is not { } lead) return;
         lead.Hp -= Data.AmbushDamage;
         Emit(Other(s), EventKind.UnitDamaged, main, front, lead.Type, amount: Data.AmbushDamage);
@@ -489,11 +498,20 @@ public sealed class Game
         Emit(Other(s), EventKind.UnitKilled, main, front, lead.Type);
     }
 
+    /// <summary>浸透：その戦線の敵の伏せカードをすべて公開し、敵の次の自動処理での前進を止める。</summary>
+    void Infiltrate(Nation s, Lane lane)
+    {
+        var foe = Other(s);
+        for (int i = 0; i < lane.Cells.Length; i++) if (lane.Owns(foe, i) && lane.Cells[i].Unit is { } u) u.Revealed = true;
+        lane.Pinned[(int)foe] = true;
+        RevealFronts();
+    }
+
     void ResolveLane(Nation s, int li)
     {
         Capture(s, li);
         if (Winner != null) return;
-        Advance(s, Lanes[li], Config.LastingDecoys);
+        if (!Lanes[li].Pinned[(int)s]) Advance(s, Lanes[li], Config.LastingDecoys);
         RevealFronts();
         Fight(s, li);
         Capture(s, li); // 突破

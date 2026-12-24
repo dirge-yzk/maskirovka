@@ -11,6 +11,8 @@ public enum Card { Coin1, Truck, Factory, HeavyIndustry, Mefo, Purge, RaidDamage
 public enum UnitType { Infantry, Engineer, AntiTank, Artillery, MediumTank, HeavyTank, Decoy }
 
 public enum PlaneType { Fighter, Bomber }
+/// <summary>作戦の種類。強襲は予備に、消耗と浸透は反撃に止められる。</summary>
+public enum PlanKind { Assault, Attrition, Infiltration }
 public enum Zone { Battlefield, GermanHome, SovietHome }
 
 public sealed class Config
@@ -39,6 +41,7 @@ public sealed class Config
     public bool SkyLane = true;         // 空の戦線：航空機が残り、制空権を奪い合う（false なら空域ごとの1回限りの任務）
     public bool AntiAir = true;         // 対空射撃：前線かすぐ後ろの対戦車砲が、対地攻撃に来た爆撃機を撃墜し、攻撃を防ぐ
     public bool BombCover = true;       // 塹壕が対地攻撃のダメージを軽減する
+    public bool PlanKinds = true;       // 作戦の種類と、守る側の反撃（false なら強襲と予備だけ）
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }
@@ -60,6 +63,7 @@ public static class Data
     public const int MaxBluff = 8;
     public const int RequisitionCoins = 4;
     public const int LureDraw = 2;       // 敵の予備が囮に引っかかったとき、囮を出した側が引く枚数
+    public const int AttritionDamage = 2; // 消耗が成功したとき、敵の先頭が受けるダメージ（塹壕でも減らない）
     public const int AmbushDamage = 3;   // 主攻を予備に読まれたとき、先頭の部隊が受けるダメージ
 
     public static int CoinValue(Card c) => c switch { Card.Coin1 => 1, Card.Truck => 2, Card.Factory => 3, Card.HeavyIndustry => 4, _ => 0 };
@@ -148,6 +152,7 @@ public sealed class Lane
 {
     public Cell[] Cells;
     public int Border;
+    public bool[] Pinned = new bool[2]; // 浸透された側。次の自動処理で前進できない
     readonly int _reserve;
     public Lane(Config c)
     {
@@ -159,7 +164,7 @@ public sealed class Lane
     }
     public Lane Copy(Config c) => new(c)
     {
-        Border = Border,
+        Border = Border, Pinned = [.. Pinned],
         Cells = Cells.Select(x => new Cell
         {
             Trench = x.Trench, Durability = x.Durability,
@@ -205,8 +210,8 @@ public enum EventKind
     FightersLost,   // Zone, Lane（戦場のみ）, Amount。Side は失った側
     BombHit,        // Zone, Lane（戦場のみ）。Side は爆撃した側
     AttackSign,     // Lane。主攻か囮の気配が見えた。Side は気配を出した側
-    MainAttack,     // Lane。主攻が読まれずに成功した。Side は攻めた側
-    MainAttackRead, // Lane。主攻が敵の予備に読まれた。Side は読んだ側
+    MainAttack,     // Lane。主攻が止められずに成功した。Amount は PlanKind。Side は攻めた側
+    MainAttackRead, // Lane。主攻が敵の予備か反撃に止められた。Amount は PlanKind。Side は止めた側
     SkyShifted,     // Amount（Side から見た制空権の段階）。Side の側へ動いた
     Recon,          // Lane。Side は偵察した側（見えたものは View で確かめる）
     GameWon,        // Side
@@ -231,10 +236,10 @@ public sealed record Transfer(int FromLane, int Cell, int ToLane) : GameAction;
 public sealed record Relieve(int Lane) : GameAction;
 /// <summary>燃料投入。コインを払い、その戦線をもう一度動かす。各戦線、1ターン1回。</summary>
 public sealed record FuelPush(int Lane) : GameAction;
-/// <summary>作戦。主攻の戦線（-1なら攻めない）を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。</summary>
-public sealed record Plan(int Main) : GameAction;
-/// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。</summary>
-public sealed record Guard(int Lane) : GameAction;
+/// <summary>作戦。主攻の戦線（-1なら攻めない）と種類を伏せて選ぶ。主攻の戦線と囮のいる戦線に気配が出て、次の自分の手番の開始時に結果が出る。</summary>
+public sealed record Plan(int Main, PlanKind Kind = PlanKind.Assault) : GameAction;
+/// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。予備は強襲を、反撃（Counter）は消耗と浸透を止める。</summary>
+public sealed record Guard(int Lane, bool Counter = false) : GameAction;
 /// <summary>偵察。制空権が1段階以上なら、その戦線で最も前線に近い伏せカードを1枚公開する。1ターン1回、無料。</summary>
 public sealed record Recon(int Lane) : GameAction;
 /// <summary>対地攻撃。制空権が2段階で爆撃機がいれば、その戦線の敵の先頭にダメージを与える。前線かすぐ後ろに対戦車砲がいれば、爆撃機は撃墜される。1ターン1回、無料。</summary>
