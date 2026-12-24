@@ -367,7 +367,7 @@ public sealed class Game
         var unit = Lanes[a.Lane].Cells[a.Cell].Unit!;
         unit.Revealed = true;
         Emit(Current, EventKind.Scouted, a.Lane, a.Cell, unit.Type);
-        RevealFronts(); // 囮なら、暗号解読と同じく消える
+        RevealFronts(scouting: true); // 囮なら消える
     }
 
     /// <summary>その戦線で、最も前線に近い自分の囮がいるマス。</summary>
@@ -610,7 +610,7 @@ public sealed class Game
         cell.Durability = Math.Max(0, cell.Durability - amount);
     }
 
-    void RevealFronts()
+    void RevealFronts(bool scouting = false)
     {
         foreach (var lane in Lanes)
             foreach (var s in new[] { Nation.Germany, Nation.Soviet })
@@ -621,7 +621,7 @@ public sealed class Game
                 {
                     Lanes[li].Cells[i].Unit = null; // 囮は見破られると消える
                     var owner = Lanes[li].Owns(Nation.Germany, i) ? Nation.Germany : Nation.Soviet;
-                    int drawn = Config.LastingDecoys && owner != Current ? 1 : 0; // 敵の手番に暴かれたときだけ、出した側が得をする
+                    int drawn = Config.LastingDecoys && owner != Current && !scouting ? 1 : 0; // 敵の手番に暴かれたときだけ、出した側が得をする。偵察で見破られたときは得をしない
                     if (drawn > 0) DrawTo(Players[(int)owner], Players[(int)owner].Hand.Count + drawn);
                     Emit(owner, EventKind.DecoyExposed, li, i, UnitType.Decoy, amount: drawn);
                 }

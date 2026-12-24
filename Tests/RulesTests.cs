@@ -487,7 +487,7 @@ public class RulesTests
     }
 
     [Fact]
-    public void ScoutedDecoyVanishesAndItsOwnerDraws()
+    public void ScoutedDecoyVanishesAndItsOwnerDrawsNothing()
     {
         var g = New();
         End(g, 4);
@@ -498,7 +498,7 @@ public class RulesTests
         int hand = g.Players[0].Hand.Count;
         g.Apply(new Scout(0, 1));
         Assert.Null(g.Lanes[0].Cells[1].Unit);
-        Assert.Equal(hand + 1, g.Players[0].Hand.Count);
+        Assert.Equal(hand, g.Players[0].Hand.Count);
         Assert.Equal(UnitType.Decoy, Assert.Single(g.Log, e => e.Kind == EventKind.Scouted).Unit);
     }
 
