@@ -33,6 +33,7 @@ public sealed class Config
     public int MaxTurns = 150;          // これを超えたら膠着とみなす
     public Nation First = Nation.Germany;
     public bool Air = true;             // 検証用：航空領域の有無
+    public bool Dogfights = true;       // 制空戦：同じ戦線の戦闘機が相打ちになり、残った側が制空権を得る
     public bool LastingDecoys = true;   // 囮が前線の手前で止まり、敵に暴かれると1枚引ける。本物の部隊にも上乗せできる
     public int PlanInterval = 3;        // 作戦：このターン数ごとに、主攻の戦線を伏せて選ぶ（0なら無効）
     public bool Feints = true;          // 気配：主攻と囮の戦線だけが、相手に同じ気配を見せる（false なら全戦線に気配が出て、手がかりにならない）
@@ -196,10 +197,11 @@ public enum EventKind
     FuelPushed,     // Lane
     BomberShotDown, // Zone, Lane（戦場のみ）。Side は爆撃機を失った側
     FightersLost,   // Zone, Lane（戦場のみ）, Amount。Side は失った側
+    AirSuperiority, // Lane。Side が、次の自分の手番までその戦線の制空権を得た
     BombHit,        // Zone, Lane（戦場のみ）。Side は爆撃した側
     AttackSign,     // Lane。主攻か囮の気配が見えた。Side は気配を出した側
     PlanFunded,     // Amount（作戦費＝賭け金と、このターンの囮の支払いの合計）。内訳は見えない。Side は作戦を決めた側
-    Scouted,        // Lane, Cell, Unit。Side は偵察した側
+    Scouted,        // Lane, Cell, Unit。偵察か制空権で伏せカードが見つかった。Side は見つけた側
     MainAttack,     // Lane, Amount（賭け金）。主攻が読まれずに成功した。Side は攻めた側
     MainAttackRead, // Lane, Amount（相手に渡った賭け金）。主攻が敵の予備に読まれた。Side は読んだ側
     GameWon,        // Side

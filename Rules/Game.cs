@@ -18,6 +18,8 @@ public sealed class PlayerState
     public int Spoils; // 敵の主攻を読んで得た賭け金。次の自分の手番に使える
     public bool Scouted, Deployed;
     public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
+    public bool[] Fakes = new bool[Data.Lanes]; // 囮が見つかり、偽物と判明した気配
+    public bool[] Superior = new bool[Data.Lanes]; // 制空権のある戦線。自分の手番の開始時に決まる
     public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
     public bool CanRecruit => Manpower > 0 || !LastLevy;
     public int Coins => (int)(Hand.Sum(Data.CoinValue) * IncomeScale) + Bonus - Spent;
@@ -27,7 +29,7 @@ public sealed class PlayerState
         c.Draw = [.. Draw]; c.Hand = [.. Hand]; c.Discard = [.. Discard]; c.InPlay = [.. InPlay];
         c.Reports = [.. Reports]; c.Purchases = [.. Purchases];
         c.Planes = Planes.Select(p => new Aircraft(p.Type, p.Zone, p.Lane)).ToList();
-        c.ProducedInLane = [.. ProducedInLane]; c.DecoyInLane = [.. DecoyInLane]; c.Fueled = [.. Fueled]; c.Signs = [.. Signs];
+        c.ProducedInLane = [.. ProducedInLane]; c.DecoyInLane = [.. DecoyInLane]; c.Fueled = [.. Fueled]; c.Signs = [.. Signs]; c.Superior = [.. Superior]; c.Fakes = [.. Fakes];
         return c;
     }
     public IEnumerable<Card> AllCards => Draw.Concat(Hand).Concat(Discard).Concat(InPlay);
@@ -441,7 +443,7 @@ public sealed class Game
                 DrawTo(me, me.Hand.Count + drawn);
                 Emit(s, EventKind.DecoyExposed, i, Array.IndexOf(Lanes[i].Cells, fake), UnitType.Decoy, amount: drawn);
             }
-            me.Signs[i] = false;
+            me.Signs[i] = me.Fakes[i] = false;
         }
         if (main < 0) return;
         if (main != guard)
@@ -493,6 +495,7 @@ public sealed class Game
     void AirPhase(Nation s)
     {
         var me = Players[(int)s]; var foe = Players[1 - (int)s];
+        if (Config.Dogfights) Dogfight(s);
         // 戦場上空は戦線ごと、本国上空は全体で1つの空域として扱う
         foreach (var (z, lane) in new[] { (Zone.Battlefield, 0), (Zone.Battlefield, 1), (Zone.Battlefield, 2), (Data.Home(Other(s)), -1) })
         {
@@ -517,6 +520,43 @@ public sealed class Game
                 else if (HasTarget(s, x)) Damage(s, Lanes[x.Lane], Data.BombDamage, ranged: true);
                 Bombed?.Invoke(s, z);
             }
+        }
+    }
+
+    /// <summary>制空戦：同じ戦線の戦闘機は1機ずつ相打ちになる。手番側だけが残れば、その戦線の制空権を得る。</summary>
+    void Dogfight(Nation s)
+    {
+        var me = Players[(int)s]; var foe = Players[1 - (int)s];
+        for (int li = 0; li < Lanes.Length; li++)
+        {
+            bool Here(Aircraft x) => x.Zone == Zone.Battlefield && x.Type == PlaneType.Fighter && x.Lane == li;
+            var (mine, theirs) = (me.Planes.Where(Here).ToList(), foe.Planes.Where(Here).ToList());
+            int pairs = Math.Min(mine.Count, theirs.Count);
+            foreach (var x in mine.Take(pairs)) me.Planes.Remove(x);
+            foreach (var x in theirs.Take(pairs)) foe.Planes.Remove(x);
+            if (pairs > 0)
+            {
+                Emit(s, EventKind.FightersLost, li, zone: Zone.Battlefield, amount: pairs);
+                Emit(Other(s), EventKind.FightersLost, li, zone: Zone.Battlefield, amount: pairs);
+            }
+            me.Superior[li] = mine.Count > pairs;
+            if (!me.Superior[li]) continue;
+            Emit(s, EventKind.AirSuperiority, li);
+            Spot(s, li);
+        }
+    }
+
+    /// <summary>制空権のある戦線で、最も奥にある敵の伏せカードを1枚見つける。</summary>
+    void Spot(Nation s, int li)
+    {
+        var lane = Lanes[li];
+        foreach (int i in Enumerable.Range(0, lane.Cells.Length).Where(i => lane.Owns(Other(s), i)).OrderByDescending(i => Math.Abs(i - lane.Front(s))))
+        {
+            if (lane.Cells[i].Unit is not { Revealed: false } unit) continue;
+            unit.Revealed = true;
+            Emit(s, EventKind.Scouted, li, i, unit.Type);
+            RevealFronts(scouting: true);
+            return;
         }
     }
 
@@ -621,6 +661,8 @@ public sealed class Game
                 {
                     Lanes[li].Cells[i].Unit = null; // 囮は見破られると消える
                     var owner = Lanes[li].Owns(Nation.Germany, i) ? Nation.Germany : Nation.Soviet;
+                    // 主攻の戦線に囮は置けないので、囮が見つかった気配は偽物
+                    if (Players[(int)owner] is { Pending: true } q && q.Signs[li]) q.Fakes[li] = true;
                     int drawn = Config.LastingDecoys && owner != Current && !scouting ? 1 : 0; // 敵の手番に暴かれたときだけ、出した側が得をする。偵察で見破られたときは得をしない
                     if (drawn > 0) DrawTo(Players[(int)owner], Players[(int)owner].Hand.Count + drawn);
                     Emit(owner, EventKind.DecoyExposed, li, i, UnitType.Decoy, amount: drawn);

@@ -503,6 +503,40 @@ public class RulesTests
     }
 
     [Fact]
+    public void DogfightTradesFightersAndTheSurvivorSpotsTheRearmostCard()
+    {
+        var g = New();
+        Put(g, 1, 6, UnitType.Infantry); Put(g, 1, 7, UnitType.HeavyTank);
+        g.Players[0].Planes.AddRange([new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 0)]);
+        g.Players[1].Planes.AddRange([new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 0), new(PlaneType.Fighter, Data.Home(Nation.Soviet), 0)]);
+        End(g); // ソ連の手番の開始時に相打ち。ソ連側は残らない
+        Assert.All(g.Players[1].Superior, Assert.False);
+        Assert.Equal(1, Assert.Single(g.Players[0].Planes).Lane);
+        Assert.Equal(Zone.SovietHome, Assert.Single(g.Players[1].Planes).Zone); // 本国の戦闘機は巻き込まれない
+        End(g);
+        Assert.Equal([false, true, false], PlayerView.Of(g, Nation.Soviet).EnemySuperiority);
+        var found = Assert.Single(g.Log, e => e.Kind == EventKind.Scouted);
+        Assert.Equal((Nation.Germany, 1, UnitType.HeavyTank), (found.Side, found.Lane, found.Unit!.Value));
+        Assert.Single(g.Players[0].Planes); // 制空権を取った戦闘機は失われない
+    }
+
+    [Fact]
+    public void ExposedDecoyMarksItsSignAsFake()
+    {
+        var g = New();
+        End(g, 4);
+        Put(g, 0, 1, UnitType.Decoy); Put(g, 2, 1, UnitType.HeavyTank);
+        g.Apply(new Plan(2));
+        End(g);
+        Give(g, Card.Factory);
+        Assert.All(PlayerView.Of(g, Nation.Soviet).EnemyFakes, Assert.False);
+        g.Apply(new Scout(0, 1));
+        Assert.Equal([true, false, false], PlayerView.Of(g, Nation.Soviet).EnemyFakes);
+        End(g);
+        Assert.All(PlayerView.Of(g, Nation.Soviet).EnemyFakes, Assert.False);
+    }
+
+    [Fact]
     public void FightersStopUnescortedBomberAndBothAreSpent()
     {
         var g = New();

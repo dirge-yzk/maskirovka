@@ -59,11 +59,12 @@ void Board()
         Console.WriteLine($"{Names.Lane(i)}: {string.Join(" ", cells)}");
     }
     Console.WriteLine("航空: 自軍 " + string.Join("、", v.MyPlanes.Select(p => $"{Names.Of(p.Type!.Value, v.Me)}（{Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}）")) + " / 敵 " + string.Join("、", v.EnemyPlanes.GroupBy(p => p.Zone).Select(g => $"{Names.Of(g.Key)}に{g.Count()}機")));
+    if (v.Dogfights) Console.WriteLine($"制空権: 自軍 {Signs(v.MySuperiority)} / 敵 {Signs(v.EnemySuperiority)}");
     if (v.EnemyReports.Count > 0) Console.WriteLine($"敵の前の番の生産: {v.EnemyReports[^1].Units}体、合計{v.EnemyReports[^1].Coins}コイン");
     if (v.CanDeploy) Console.WriteLine("開戦: 伏せた工兵、対戦車砲、中戦車の戦線を選び直せます。敵も同じ3体を伏せています");
     if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻の戦線を伏せて選べます。主攻と囮の戦線には、同じ気配が出ます");
     string Signs(bool[] s) => string.Join("、", Enumerable.Range(0, Data.Lanes).Where(i => s[i]).Select(Names.Lane)) is { Length: > 0 } t ? t : "なし";
-    if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（囮かもしれません）  作戦費: {v.EnemyPlanCoins}  自分の予備: {(v.MyGuard < 0 ? "未定" : Names.Lane(v.MyGuard))}");
+    if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（{(v.EnemyFakes.Any(x => x) ? $"{Signs(v.EnemyFakes)}は偽物と判明" : "囮かもしれません")}）  作戦費: {v.EnemyPlanCoins}  自分の予備: {(v.MyGuard < 0 ? "未定" : Names.Lane(v.MyGuard))}");
     if (v.MySigns.Any(x => x)) Console.WriteLine($"自分が見せている気配: {Signs(v.MySigns)}  本当の主攻: {(v.MyMain < 0 ? "なし" : Names.Lane(v.MyMain))}  賭け金: {v.MyStake}（敵に見える作戦費は{v.MyPlanCoins}）");
     Console.WriteLine("市場: " + string.Join("、", v.Market.Select(c => $"{Names.Of(c)}({Data.Price(c)})")));
     Console.WriteLine("手札: " + string.Join("、", v.Hand.Select(Names.Of)));
@@ -104,8 +105,10 @@ void ShowEvents()
             EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く{(e.Amount > 0 ? $"（賭け金{e.Amount}、さらに{e.Amount}回）" : "")}",
             EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ{(e.Amount > 0 ? $"（賭け金{e.Amount}を奪う）" : "")}",
             EventKind.PlanFunded => $"{s}の作戦費は合計{e.Amount}コイン",
-            EventKind.Scouted => $"{Names.Lane(e.Lane)}: {s}の偵察。{foe}の{Names.Kind(e.Unit!.Value)}を発見",
+            EventKind.Scouted => $"{Names.Lane(e.Lane)}: {s}が{foe}の{Names.Kind(e.Unit!.Value)}を発見",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
+            EventKind.FightersLost => $"{Names.Of(e.Zone!.Value)}{(e.Lane >= 0 ? "・" + Names.Lane(e.Lane) : "")}: {s}が戦闘機を{e.Amount}機失う",
+            EventKind.AirSuperiority => $"{Names.Lane(e.Lane)}: {s}が制空権を得た",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",
             EventKind.BombHit => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃が成功",
             _ => null

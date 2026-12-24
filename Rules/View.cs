@@ -22,6 +22,9 @@ public sealed class PlayerView
     public required PlaneView[] EnemyPlanes { get; init; } // 空域だけが見え、機種は不明。戦線も不明（-1）
     public required bool Combos { get; init; }
     public required bool Air { get; init; }
+    public required bool Dogfights { get; init; }
+    public required bool[] MySuperiority { get; init; }    // 自分の制空権（戦線ごと）
+    public required bool[] EnemySuperiority { get; init; } // 敵の制空権。そこには敵の戦闘機がいた
     public required bool PlaneBuilt { get; init; }
     public required bool PlaneMoved { get; init; }
     public required int Actions { get; init; }
@@ -44,6 +47,7 @@ public sealed class PlayerView
     public required bool Feints { get; init; }
     public required bool[] MySigns { get; init; }    // 敵に見えている、自分の気配（戦線ごと）
     public required bool[] EnemySigns { get; init; } // 敵の気配（戦線ごと）。主攻か囮のどちらか
+    public required bool[] EnemyFakes { get; init; } // 囮が見つかり、偽物と判明した敵の気配
     public required int MyMain { get; init; }      // 伏せた主攻の戦線（-1 はなし）
     public required int MyGuard { get; init; }     // 伏せた予備の戦線（-1 はなし）
     public required int MyStake { get; init; }     // 伏せた賭け金
@@ -68,14 +72,14 @@ public sealed class PlayerView
             EnemyPurchases = g.Players[(int)foe].Purchases.ToArray(),
             MyPlanes = p.Planes.Select(x => new PlaneView(x.Type, x.Zone, x.Lane)).ToArray(),
             EnemyPlanes = g.Players[(int)foe].Planes.Select(x => new PlaneView(all ? x.Type : null, x.Zone, all ? x.Lane : -1)).ToArray(),
-            Air = g.Config.Air, Combos = g.Config.Combos, PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,
+            Air = g.Config.Air, Combos = g.Config.Combos, Dogfights = g.Config.Dogfights, MySuperiority = [.. p.Superior], EnemySuperiority = [.. g.Players[(int)foe].Superior], PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,
             Actions = p.Actions, TrenchDug = p.TrenchDug, Transferred = p.Transferred,
             RailReady = p.RailReady, DiscountReady = p.DiscountReady, HasSpent = p.Spent > 0, Manpower = p.Manpower, CanRecruit = p.CanRecruit, EnemyManpower = g.Players[(int)foe].Manpower,
             ProducedInLane = (bool[])p.ProducedInLane.Clone(), DecoyInLane = [.. p.DecoyInLane], Fueled = (bool[])p.Fueled.Clone(), FuelCost = g.Config.FuelCost,
             LastingDecoys = g.Config.LastingDecoys, CanPlan = g.IsPlanTurn && !p.Planned,
             NextPlanTurn = g.Config.PlanInterval > 0 ? (g.Turn + g.Config.PlanInterval - 1) / g.Config.PlanInterval * g.Config.PlanInterval : 0,
             CanGuard = g.Players[(int)foe].Pending && p.Guard < 0, Feints = g.Config.Feints,
-            MySigns = [.. p.Signs], EnemySigns = [.. g.Players[(int)foe].Signs],
+            MySigns = [.. p.Signs], EnemySigns = [.. g.Players[(int)foe].Signs], EnemyFakes = [.. g.Players[(int)foe].Fakes],
             MyMain = p.Main, MyGuard = p.Guard, MyStake = p.Stake, MyPlanCoins = p.PlanCoins,
             EnemyPlanCoins = g.Config.MaxStake > 0 ? g.Players[(int)foe].PlanCoins : 0, MaxStake = g.Config.MaxStake,
             CanDeploy = g.CanDeploy(me),
