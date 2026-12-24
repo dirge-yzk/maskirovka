@@ -161,8 +161,9 @@ public sealed class Npc(Brain w, int seed)
             double s = foe is { Type: { } t } ? (double)Math.Min(damage, foe.Hp) / foe.Hp * Data.Cost(t) : 0;
             return s + Math.Min(Math.Max(0, damage - (foe?.Hp ?? 0)), target.Durability);
         }
+        // 動くたびに、続けて動ける見込みは下がる
         int stake = Enumerable.Range(0, Math.Min(v.MaxStake, v.Coins) + 1)
-            .MaxBy(s => w[Brain.P.StakeValue] * (Worth(attack + s * v.StakePower) - Worth(attack)) - s + Math.Max(0, w[Brain.P.StakeNoise]) * Gumbel(_rng));
+            .MaxBy(s => w[Brain.P.StakeValue] * Worth(attack) * (1 - Math.Pow(0.6, s)) / 0.4 - s + Math.Max(0, w[Brain.P.StakeNoise]) * Gumbel(_rng));
         return stake > 0 ? new Plan(_main, stake) : null;
     }
 

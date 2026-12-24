@@ -61,7 +61,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 - **`Unit.Type` が null なら、敵の伏せカードです。** `Unit.BornTurn`（作られたターン）は表示してかまいません。
 - 自分の部隊で `Unit.Revealed` が true なら、相手にも正体が見えています。印を付けると役立ちます。
 - 敵の気配は `View.EnemySigns`、敵に見えている自分の気配は `View.MySigns` です（どちらも戦線ごと）。気配は主攻か囮のどちらかで、区別できないことがこのゲームの山場なので、目立たせてください。
-- 敵の作戦費は `View.EnemyPlanCoins`、敵に見えている自分の作戦費は `View.MyPlanCoins` です。賭け金と囮の支払いの合計で、内訳がわからないことが推理の材料なので、気配と並べて見せてください。自分の賭け金は `View.MyStake`、1コインごとに上がる攻撃力は `View.StakePower` です。
+- 敵の作戦費は `View.EnemyPlanCoins`、敵に見えている自分の作戦費は `View.MyPlanCoins` です。賭け金と囮の支払いの合計で、内訳がわからないことが推理の材料なので、気配と並べて見せてください。自分の賭け金は `View.MyStake` です。
 - 自分が伏せた主攻と予備は `View.MyMain` と `View.MyGuard`、次の作戦ターンは `View.NextPlanTurn` です。敵の主攻は見えません（`EnemyMain` は検証用で、常に -1）。作戦や予備を選ばずにターンを終えようとしたら、注意を出すと親切です。
 - `Landing` は新しい部隊が届くマス、`RailLanding` は鉄道輸送のときに届くマスです（-1 なら空きなし）。
 - 敵の航空機は、空域だけが見えます。機種は null、戦線は -1 です。

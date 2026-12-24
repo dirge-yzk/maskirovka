@@ -15,6 +15,7 @@ public sealed class PlayerState
     public bool LastLevy;
     public int Main = -1, Guard = -1; // 伏せた主攻と予備（-1 はなし）
     public int Stake, PlanCoins, DecoyCoins; // 伏せた賭け金、相手に見える作戦費、このターンに囮へ払った額
+    public int Spoils; // 敵の主攻を読んで得た賭け金。次の自分の手番に使える
     public bool Scouted;
     public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
     public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
@@ -388,7 +389,8 @@ public sealed class Game
     /// <summary>手番側だけが動く：航空 → 戦線ごとに 制圧 → 前進 → 攻撃 → 突破。</summary>
     void AutoResolve(Nation s)
     {
-        Players[(int)s].Bonus = Config.MobilizationCoins * Lanes.Sum(l => l.Owned(s) == 1 ? 2 : l.Owned(s) == 2 ? 1 : 0);
+        Players[(int)s].Bonus = Players[(int)s].Spoils + Config.MobilizationCoins * Lanes.Sum(l => l.Owned(s) == 1 ? 2 : l.Owned(s) == 2 ? 1 : 0);
+        Players[(int)s].Spoils = 0;
         if (Config.Air) AirPhase(s);
         for (int li = 0; li < Lanes.Length && Winner == null; li++) ResolveLane(s, li);
         if (Winner == null) MainAttack(s);
@@ -418,9 +420,10 @@ public sealed class Game
         if (main != guard)
         {
             Emit(s, EventKind.MainAttack, main, amount: stake);
-            ResolveLane(s, main, stake * Config.StakePower);
+            for (int k = 0; k <= stake && Winner == null; k++) ResolveLane(s, main); // 賭け金の分だけ、さらに動く
             return;
         }
+        foe.Spoils += stake;
         Emit(Other(s), EventKind.MainAttackRead, main, amount: stake);
         var lane = Lanes[main]; int front = lane.Front(s);
         if (lane.Cells[front].Unit is not { } lead) return;
@@ -432,14 +435,13 @@ public sealed class Game
         Emit(Other(s), EventKind.UnitKilled, main, front, lead.Type);
     }
 
-    /// <summary>bonus は、先頭の部隊の攻撃力に足す、賭け金の効果。</summary>
-    void ResolveLane(Nation s, int li, int bonus = 0)
+    void ResolveLane(Nation s, int li)
     {
         Capture(s, li);
         if (Winner != null) return;
         Advance(s, Lanes[li], Config.LastingDecoys);
         RevealFronts();
-        Fight(s, li, bonus);
+        Fight(s, li);
         Capture(s, li); // 突破
         if (Winner == null) RevealFronts();
     }
@@ -530,11 +532,11 @@ public sealed class Game
         return aheadIsFront || beyond == null || tank && !Data.IsTank(beyond.Type);
     }
 
-    void Fight(Nation s, int li, int bonus)
+    void Fight(Nation s, int li)
     {
         var lane = Lanes[li];
         int front = lane.Front(s), second = front - Lane.Dir(s);
-        if (lane.Cells[front].Unit is { } me) Strike(s, lane, me, bonus);
+        if (lane.Cells[front].Unit is { } me) Strike(s, lane, me);
         if (lane.Owns(s, second) && lane.Cells[second].Unit is { Type: UnitType.Artillery } gun)
         {
             gun.Revealed = true; // 撃つと正体がばれる
@@ -542,7 +544,7 @@ public sealed class Game
         }
     }
 
-    void Strike(Nation s, Lane lane, Unit me, int bonus = 0)
+    void Strike(Nation s, Lane lane, Unit me)
     {
         var cell = lane.Cells[lane.Front(Other(s))];
         if (cell.Unit is { } foe && cell.Trench && Data.IsFoot(foe.Type) && me.Type == UnitType.Infantry) return;
@@ -559,8 +561,7 @@ public sealed class Game
                 return;
             }
         }
-        int attack = Data.Attack(me.Type, cell.Unit?.Type);
-        Damage(s, lane, attack > 0 ? attack + bonus : 0, ranged: me.Type == UnitType.Artillery);
+        Damage(s, lane, Data.Attack(me.Type, cell.Unit?.Type), ranged: me.Type == UnitType.Artillery);
     }
 
     /// <summary>砲兵と爆撃（ranged）は部隊だけに効き、マスの耐久は削らない。1ターンでマスを奪い合う往復を防ぐ。</summary>

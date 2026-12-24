@@ -390,25 +390,28 @@ public class RulesTests
     }
 
     [Theory]
-    [InlineData(-1, 9 - 3 - (3 + 2))] // 通常の攻撃3と、主攻の攻撃3に賭け金1の効果2
-    [InlineData(2, 9 - 3)]            // 読まれたら賭け金は失われる
-    public void StakeStrengthensOnlyASuccessfulMainAttack(int guard, int durability)
+    [InlineData(-1, 20 - 3 - 3 * 3, 0)] // 通常の攻撃と、主攻の1回に賭け金2の2回
+    [InlineData(2, 20 - 3, 2)]          // 読まれたら賭け金は相手のものになる
+    public void StakeRepeatsTheMainAttackOrGoesToTheReader(int guard, int durability, int spoils)
     {
         var g = New();
         End(g, 4);
-        Put(g, 2, 3, UnitType.MediumTank);
-        g.Lanes[2].Cells[4].Durability = 9; // 差がわかるように厚くする
+        Put(g, 2, 3, UnitType.HeavyTank);
+        g.Lanes[2].Cells[4].Durability = 20; // 差がわかるように厚くする
         Give(g, Card.Factory);
         Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(2, 4)));
         Assert.Throws<IllegalActionException>(() => g.Apply(new Plan(-1, 1)));
-        g.Apply(new Plan(2, 1));
-        Assert.Equal(2, g.Players[0].Coins);
+        g.Apply(new Plan(2, 2));
+        Assert.Equal(1, g.Players[0].Coins);
         End(g);
         if (guard >= 0) g.Apply(new Guard(guard));
         End(g);
         Assert.Equal(durability, g.Lanes[2].Cells[4].Durability);
         Assert.Equal(0, g.Players[0].Stake);
-        Assert.Equal(1, g.Log.Last(e => e.Kind is EventKind.MainAttack or EventKind.MainAttackRead).Amount);
+        End(g);
+        Assert.Equal(spoils, g.Players[1].Bonus);
+        End(g, 2);
+        Assert.Equal(0, g.Players[1].Bonus); // 1回だけ
     }
 
     [Fact]
