@@ -10,7 +10,7 @@ public sealed class Brain
     public double[][] Unit;
     public double[] CardBase, CardDup;
     public double[] G;
-    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount, StakeValue, StakeNoise, ScoutFrom, ScoutTrust, Bare, MainDecoy }
+    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount, StakeValue, StakeNoise, ScoutFrom, ScoutTrust, Bare, MainDecoy, IdleDecoy }
     public double this[P p] => G[(int)p];
     public HashSet<UnitType> BanUnits = []; public HashSet<Card> BanCards = []; public HashSet<PlaneType> BanPlanes = [];
     public bool IgnoreEnemy;   // 検証用：敵の編成を見ずに部隊を選ぶ
@@ -32,7 +32,7 @@ public sealed class Brain
         ];
         CardBase = Cards.Select(c => c switch { Card.HeavyIndustry => 9.0, Card.Factory => 6, Card.Truck => 3, Card.Reorganize => 3.5, Card.Mobilize => 3.5, Card.LaborDraft or Card.PlannedEconomy or Card.TotalWar or Card.Offensive => 4, _ => 2.0 }).ToArray();
         CardDup = Cards.Select(c => Data.CoinValue(c) > 0 ? 0.3 : 2.5).ToArray();
-        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1, 1, 0.5, 0, 6, 3, 0.3];
+        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1, 1, 0.5, 0, 6, 3, 0.3, 0.3];
     }
     Brain(Brain o)
     {
@@ -486,6 +486,8 @@ public sealed class Npc(Brain w, int seed)
     GameAction? Bluff(PlayerView v, double[] need)
     {
         if (v.Coins < 1 || w[Brain.P.Decoy] <= 0 || w.BanUnits.Contains(UnitType.Decoy) || v.Turn < 3) return null;
+        // 余ったコインで置きすぎると、どの戦線にも囮がいて、自分の作戦の費用がかさむ
+        if (v.Feints && _rng.NextDouble() >= w[Brain.P.IdleDecoy]) return null;
         if (v.LastingDecoys)
         {
             // 前線に本物がいて、まだ囮のない戦線に置く。どこに置くかは読まれないよう揺らす
