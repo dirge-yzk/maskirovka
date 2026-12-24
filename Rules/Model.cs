@@ -91,7 +91,7 @@ public static class Data
     public static int Attack(UnitType u, UnitType? target) => u switch
     {
         UnitType.Infantry => 1,
-        UnitType.Engineer => target == null ? 3 : 1,
+        UnitType.Engineer => target == null ? 4 : 1,
         UnitType.AntiTank => target is { } t && IsTank(t) ? 6 : 0, // 守り専用
         UnitType.Artillery => 1, // 前線と、そのすぐ後ろの両方に当たる
         UnitType.Decoy => 0,

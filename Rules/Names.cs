@@ -56,7 +56,7 @@ public static class Names
     public static string Describe(UnitType u) => u switch
     {
         UnitType.Infantry => "安い前衛。塹壕の歩兵・工兵には効かない",
-        UnitType.Engineer => "塹壕を無視し、マスを大きく削る",
+        UnitType.Engineer => "塹壕を無視し、首都以外のマスを一撃で崩す",
         UnitType.AntiTank => "守り専用。戦車に攻撃されると先に撃つ",
         UnitType.Artillery => "前線のすぐ後ろから撃ち、敵の前線とそのすぐ後ろの両方に当てる。撃つと公開される",
         UnitType.MediumTank => "戦車以外の味方を追い越す",
