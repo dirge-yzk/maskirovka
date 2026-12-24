@@ -10,12 +10,13 @@ public sealed class Brain
     public double[][] Unit;
     public double[] CardBase, CardDup;
     public double[] G;
-    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount }
+    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount, StakeValue, StakeNoise, ScoutFrom, ScoutTrust, Bare, MainDecoy }
     public double this[P p] => G[(int)p];
     public HashSet<UnitType> BanUnits = []; public HashSet<Card> BanCards = []; public HashSet<PlaneType> BanPlanes = [];
     public bool IgnoreEnemy;   // 検証用：敵の編成を見ずに部隊を選ぶ
     public bool NoDeduction; // 検証用：支出額からの推理をしない
     public bool NoFuel, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan;
+    public bool NoStake, NoScout;
     public bool OnlyFeints;  // 検証用：主攻を出さず、囮の気配だけを見せる
 
     public Brain()
@@ -31,14 +32,14 @@ public sealed class Brain
         ];
         CardBase = Cards.Select(c => c switch { Card.HeavyIndustry => 9.0, Card.Factory => 6, Card.Truck => 3, Card.Reorganize => 3.5, Card.Mobilize => 3.5, Card.LaborDraft or Card.PlannedEconomy or Card.TotalWar or Card.Offensive => 4, _ => 2.0 }).ToArray();
         CardDup = Cards.Select(c => Data.CoinValue(c) > 0 ? 0.3 : 2.5).ToArray();
-        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1];
+        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1, 1, 0.5, 0, 6, 3, 0.3];
     }
     Brain(Brain o)
     {
         Unit = o.Unit.Select(r => (double[])r.Clone()).ToArray();
         CardBase = (double[])o.CardBase.Clone(); CardDup = (double[])o.CardDup.Clone(); G = (double[])o.G.Clone();
         BanUnits = [.. o.BanUnits]; BanCards = [.. o.BanCards]; BanPlanes = [.. o.BanPlanes];
-        (NoDeduction, NoFuel, IgnoreEnemy, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan, OnlyFeints) = (o.NoDeduction, o.NoFuel, o.IgnoreEnemy, o.NoTrench, o.NoRelieve, o.NoTransfer, o.NoReassign, o.NoPlan, o.OnlyFeints);
+        (NoDeduction, NoFuel, IgnoreEnemy, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan, OnlyFeints, NoStake, NoScout) = (o.NoDeduction, o.NoFuel, o.IgnoreEnemy, o.NoTrench, o.NoRelieve, o.NoTransfer, o.NoReassign, o.NoPlan, o.OnlyFeints, o.NoStake, o.NoScout);
     }
     public Brain Clone() => new(this);
     IEnumerable<double[]> Rows => Unit.Append(CardBase).Append(CardDup).Append(G);
@@ -86,6 +87,8 @@ public sealed class Npc(Brain w, int seed)
     int _turn = -1;
     bool _ecoFirst;
     int _decrypted = -1, _before;    // このターンに解読した戦線と、解読前の敵の数。減っていれば囮がいた
+    int _scouted = -1; bool _scoutedFake; int _scoutTurn = -1; // このターンに偵察した戦線と、囮だったか
+    bool _mainDecoy;                 // 主攻の戦線にも囮を混ぜ、偵察をだますか
     int _mainTurn = -1, _main = -1;  // このターンの主攻
     int[] _others = [];              // 主攻以外の戦線。攻めやすい順
 
@@ -98,7 +101,7 @@ public sealed class Npc(Brain w, int seed)
             _decrypted = -1;
             _ecoFirst = (v.Turn <= w[Brain.P.EcoUntil] || _rng.NextDouble() < w[Brain.P.EcoShare]) && need.Max() <= w[Brain.P.Alarm];
         }
-        return Play(v, need) ?? Defend(v) ?? Feint(v) ?? Swap(v) ?? Shift(v, need) ?? Reassign(v)
+        return Play(v, need) ?? Defend(v) ?? Feint(v) ?? StakePlan(v) ?? Swap(v) ?? Shift(v, need) ?? Reassign(v)
             ?? (_ecoFirst ? Invest(v) ?? Military(v, need) : Military(v, need) ?? Invest(v))
             ?? Fuel(v, w[Brain.P.FuelRest]) ?? Bluff(v, need) ?? Plot(v) ?? new EndTurn();
     }
@@ -122,31 +125,83 @@ public sealed class Npc(Brain w, int seed)
         if (_mainTurn != v.Turn)
         {
             _mainTurn = v.Turn;
-            double[] s = v.Lanes.Select(l => Assault(v, l, true) + Math.Max(0, w[Brain.P.MainNoise]) * Gumbel(_rng) - (v.Feints && Mine(l).Contains(UnitType.Decoy) ? 1 : 0)).ToArray();
+            double[] s = v.Lanes.Select(l => Assault(v, l, true) + Math.Max(0, w[Brain.P.MainNoise]) * Gumbel(_rng) - (v.Feints && Mine(l).Contains(UnitType.Decoy) ? 1 : 0)
+                // 伏せカードのいない戦線の気配は、囮がいないので本物だと見抜かれる
+                - (v.Feints && !l.Cells.Any(c => c.Mine && c.Unit is { Revealed: false }) ? w[Brain.P.Bare] : 0)).ToArray();
+            _mainDecoy = _rng.NextDouble() < w[Brain.P.MainDecoy];
             _main = ArgMax(s);
             _others = Enumerable.Range(0, Data.Lanes).Where(i => i != _main).OrderByDescending(i => s[i]).ToArray();
         }
         if (!v.Feints || w[Brain.P.Decoy] <= 0 || w.BanUnits.Contains(UnitType.Decoy) || v.Coins < 1) return null;
         if (v.Lanes[_main].Cells[v.Lanes[_main].MyFront].Unit == null) return null;
         int have = _others.Count(i => Mine(v.Lanes[i]).Contains(UnitType.Decoy));
-        if (have >= Math.Round(w[Brain.P.FeintCount])) return null;
-        foreach (int i in _others) if (PlaceDecoy(v, i) is { } a) return a;
-        return null;
+        if (have < Math.Round(w[Brain.P.FeintCount]))
+            foreach (int i in _others) if (PlaceDecoy(v, i) is { } a) return a;
+        return have > 0 && _mainDecoy ? PlaceDecoy(v, _main) : null;
     }
 
-    /// <summary>手番の終わりに作戦を伏せる。ほかの戦線に気配を出せないなら、見抜かれるだけなので攻めない。</summary>
-    GameAction? Plot(PlayerView v) => !v.CanPlan || w.NoPlan ? null
-        : new Plan(!w.OnlyFeints && (!v.Feints || _others.Any(i => Mine(v.Lanes[i]).Contains(UnitType.Decoy))) ? _main : -1);
+    /// <summary>ほかの戦線に気配を出せないなら、見抜かれるだけなので攻めない。</summary>
+    bool CanAttack(PlayerView v) => !w.OnlyFeints && (!v.Feints || _others.Any(i => Mine(v.Lanes[i]).Contains(UnitType.Decoy)));
+
+    /// <summary>手番の終わりに作戦を伏せる。</summary>
+    GameAction? Plot(PlayerView v) => !v.CanPlan || w.NoPlan ? null : new Plan(CanAttack(v) ? _main : -1);
+
+    /// <summary>賭ける価値があれば、ほかの支出より先に作戦を伏せる。</summary>
+    GameAction? StakePlan(PlayerView v)
+    {
+        if (!v.CanPlan || w.NoPlan || w.NoStake || v.MaxStake == 0 || !CanAttack(v)) return null;
+        var l = v.Lanes[_main];
+        if (l.Cells[l.MyFront].Unit is not { Type: { } me }) return null;
+        var target = l.Cells[l.EnemyFront]; var foe = target.Unit;
+        int attack = Data.Attack(me, foe?.Type);
+        if (attack == 0 || foe?.Type is { } f && target.Trench && Data.IsFoot(f) && me == UnitType.Infantry) return null;
+        double Worth(int damage)
+        {
+            double s = foe is { Type: { } t } ? (double)Math.Min(damage, foe.Hp) / foe.Hp * Data.Cost(t) : 0;
+            return s + Math.Min(Math.Max(0, damage - (foe?.Hp ?? 0)), target.Durability);
+        }
+        int stake = Enumerable.Range(0, Math.Min(v.MaxStake, v.Coins) + 1)
+            .MaxBy(s => w[Brain.P.StakeValue] * (Worth(attack + s) - Worth(attack)) - s + Math.Max(0, w[Brain.P.StakeNoise]) * Gumbel(_rng));
+        return stake > 0 ? new Plan(_main, stake) : null;
+    }
+
+    static bool Hides(CellView c) => !c.Mine && c.Unit is { Type: null };
+    /// <summary>気配のある戦線に伏せカードがなく、囮が見つかってもいないなら、その気配は主攻で確定する。</summary>
+    bool Certain(PlayerView v, int i) => v.Feints && !v.Lanes[i].Cells.Any(Hides) && !FoundFake(v, i) && !v.Lanes[i].Cells.Any(c => !c.Mine && c.Unit?.Type == UnitType.Decoy);
+    bool FoundFake(PlayerView v, int i) => i == _decrypted && EnemyCount(v.Lanes[i]) < _before;
+
+    /// <summary>作戦費が大きいほど主攻は重いので、2択以上で迷うときに偵察する。最近作られた、奥の伏せカードほど囮らしい。</summary>
+    GameAction? Scouting(PlayerView v)
+    {
+        if (!v.CanScout || w.NoScout || !v.Feints || v.Coins < v.ScoutCost || v.EnemyPlanCoins < w[Brain.P.ScoutFrom]) return null;
+        var signs = Enumerable.Range(0, Data.Lanes).Where(i => v.EnemySigns[i]).ToArray();
+        if (signs.Length < 2 || signs.Any(i => Certain(v, i))) return null;
+        var picks = (from i in signs where !FoundFake(v, i)
+                     let hidden = v.Lanes[i].Cells.Count(Hides)
+                     from k in Enumerable.Range(0, v.Lanes[i].Cells.Length)
+                     where Hides(v.Lanes[i].Cells[k])
+                     select (i, k, s: v.Lanes[i].Cells[k].Unit!.BornTurn + 0.1 * Math.Abs(k - v.Lanes[i].EnemyFront) - 0.5 * hidden + 0.3 * _rng.NextDouble())).ToArray();
+        if (picks.Length == 0) return null;
+        var (lane, cell, _) = picks.MaxBy(x => x.s);
+        (_scouted, _scoutTurn, _before2) = (lane, v.Turn, EnemyCount(v.Lanes[lane]));
+        return new Scout(lane, cell);
+    }
+    int _before2;
 
     /// <summary>気配のある戦線から、敵の主攻を読む。</summary>
     GameAction? Defend(PlayerView v)
     {
         if (!v.CanGuard || w.NoPlan || !v.EnemySigns.Any(x => x)) return null;
         if (v.EnemyMain >= 0) return new Guard(v.EnemyMain);
+        if (Scouting(v) is { } look) return look;
+        _scoutedFake = _scoutTurn == v.Turn && EnemyCount(v.Lanes[_scouted]) < _before2;
         return new Guard(Enumerable.Range(0, Data.Lanes).Where(i => v.EnemySigns[i]).MaxBy(i =>
             Assault(v, v.Lanes[i], false) + Math.Max(0, w[Brain.P.GuardNoise]) * Gumbel(_rng)
             // 囮がいるとわかった戦線の気配は、偽物の見込みが高い
-            - (v.Feints && (v.Lanes[i].Cells.Any(c => !c.Mine && c.Unit?.Type == UnitType.Decoy) || i == _decrypted && EnemyCount(v.Lanes[i]) < _before) ? 20 : 0)));
+            - (v.Feints && (v.Lanes[i].Cells.Any(c => !c.Mine && c.Unit?.Type == UnitType.Decoy) || FoundFake(v, i)) ? 20 : 0)
+            + (Certain(v, i) && !(i == _scouted && _scoutTurn == v.Turn && _scoutedFake) ? 20 : 0)
+            // 偵察で囮が出ても、主攻の戦線に混ぜた囮かもしれない
+            + (i == _scouted && _scoutTurn == v.Turn ? _scoutedFake ? -w[Brain.P.ScoutTrust] : w[Brain.P.ScoutTrust] / 3 : 0)));
     }
 
     GameAction? PlaceDecoy(PlayerView v, int i)

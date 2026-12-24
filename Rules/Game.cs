@@ -388,7 +388,7 @@ public sealed class Game
         if (Winner == null) MainAttack(s);
     }
 
-    /// <summary>前のターンに伏せた主攻の結果。偽の気配を出していた囮は、ここで役目を終えて消える。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
+    /// <summary>前のターンに伏せた主攻の結果。気配を出していた囮は、ここで役目を終えて消える（主攻の戦線に混ぜた囮も）。読まれなければその戦線がもう一度動き、読まれたら先頭の部隊が撃たれる。</summary>
     void MainAttack(Nation s)
     {
         var me = Players[(int)s]; var foe = Players[1 - (int)s];
@@ -399,10 +399,10 @@ public sealed class Game
         me.Pending = false;
         for (int i = 0; i < Lanes.Length; i++)
         {
-            if (Config.Feints && me.Signs[i] && i != main && DecoyCell(s, i) is { } fake)
+            if (Config.Feints && me.Signs[i] && DecoyCell(s, i) is { } fake)
             {
                 fake.Unit = null;
-                int drawn = main >= 0 && i == guard ? Data.LureDraw : 0; // 攻めずに囮だけを出し続けても得はしない
+                int drawn = main >= 0 && i != main && i == guard ? Data.LureDraw : 0; // 攻めずに囮だけを出し続けても得はしない
                 DrawTo(me, me.Hand.Count + drawn);
                 Emit(s, EventKind.DecoyExposed, i, Array.IndexOf(Lanes[i].Cells, fake), UnitType.Decoy, amount: drawn);
             }

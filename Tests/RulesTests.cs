@@ -352,7 +352,7 @@ public class RulesTests
         if (guard >= 0) g.Apply(new Guard(guard));
         End(g);
         Assert.DoesNotContain(g.Lanes[0].Cells, c => c.Unit != null);                      // 偽の気配を出した囮は消える
-        Assert.Contains(g.Lanes[2].Cells, c => c.Unit?.Type == UnitType.Decoy);             // 主攻の戦線の囮は残る
+        Assert.DoesNotContain(g.Lanes[2].Cells, c => c.Unit != null);                      // 主攻の戦線に混ぜた囮も消える
         Assert.Equal(hand + drawn, g.Players[0].Hand.Count);
         Assert.All(PlayerView.Of(g, Nation.Germany).MySigns, Assert.False);
     }

@@ -4,7 +4,7 @@ using FogFront.Rules;
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
 // 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、旧ルールに戻す
-Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint") };
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), MaxStake = args.Contains("nostake") ? 0 : new Config().MaxStake, ScoutCost = args.Contains("noscout") ? 0 : new Config().ScoutCost };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {
@@ -36,6 +36,16 @@ static Result Play(Brain a, Brain b, int seed, Config c)
         if (act is Relieve) Count("*交代");
         if (act is Transfer) Count("*転進");
         if (act is Plan { Main: < 0 }) Count("*主攻なし");
+        if (act is Plan { Main: >= 0 } plan) Count("賭け金" + plan.Stake);
+        if (act is Scout) Count("*偵察");
+        if (act is Guard guard && g.Players[1 - (int)g.Current] is { Main: >= 0 } foePlan)
+        {
+            // 当てずっぽうなら、的中率は 1/気配の数 になる
+            string how = PlayerView.Of(g, g.Current).CanScout || g.Config.ScoutCost == 0 ? "偵察なし" : "偵察あり";
+            Count("読み/" + how);
+            if (guard.Lane == foePlan.Main) Count("的中/" + how);
+            made["勘/" + how] = made.GetValueOrDefault("勘/" + how) + 60 / foePlan.Signs.Count(x => x);
+        }
         g.Apply(act);
     }
     foreach (var e in g.Log)
@@ -210,7 +220,10 @@ foreach (var f in new[] { Nation.Germany, Nation.Soviet })
     var bk = r.Where(x => x.Brink != null && x.Winner != null).ToArray();
     string Back(IEnumerable<Result> xs) { var a = xs.ToArray(); return a.Length == 0 ? "-" : $"{Pct(a.Average(x => x.Winner == x.Brink ? 1.0 : 0))}（{a.Length}戦）"; }
     if (bk.Length > 0) Console.WriteLine($"  首都寸前からの逆転率 {Back(bk)} / 1戦線だけ {Back(bk.Where(x => !x.BrinkTwo))} / 2戦線以上 {Back(bk.Where(x => x.BrinkTwo))} / 寸前から決着まで中央値 {bk.Select(x => x.Turn - x.BrinkTurn).Order().ElementAt(bk.Length / 2)}ターン");
-    if (f == Nation.Germany) Console.WriteLine("  1戦あたり " + string.Join(" ", r.SelectMany(x => x.Made).GroupBy(x => x.Key).OrderByDescending(x => x.Sum(y => y.Value)).Select(x => $"{x.Key}:{x.Sum(y => y.Value) / (double)n:F1}")));
+    double Sum(string k) => r.Sum(x => x.Made.GetValueOrDefault(k));
+    foreach (var how in new[] { "偵察なし", "偵察あり" })
+        if (Sum("読み/" + how) > 0) Console.WriteLine($"  主攻の読み（{how}） {Sum("読み/" + how) / n:F1}回/戦 的中率 {Pct(Sum("的中/" + how) / Sum("読み/" + how))}（当てずっぽうなら {Pct(Sum("勘/" + how) / 60 / Sum("読み/" + how))}）");
+    if (f == Nation.Germany) Console.WriteLine("  1戦あたり " + string.Join(" ", r.SelectMany(x => x.Made).Where(x => !x.Key.Contains('/')).GroupBy(x => x.Key).OrderByDescending(x => x.Sum(y => y.Value)).Select(x => $"{x.Key}:{x.Sum(y => y.Value) / (double)n:F1}")));
 }
 void V(string name, Action<Brain> change, bool see = false, bool plans = false)
 {
@@ -222,6 +235,8 @@ V("変更なし", _ => { });
 V("霧を透視", _ => { }, true);
 V("敵の作戦を透視", _ => { }, plans: true);
 V("作戦を使わない", b => b.NoPlan = true);
+V("賭けない", b => b.NoStake = true);
+V("偵察しない", b => b.NoScout = true);
 V("囮だけで攻めない", b => b.OnlyFeints = true);
 V("作戦を完全に乱数", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.P.GuardNoise] = 1000);
 V("作戦を揺らさない", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.P.GuardNoise] = 0);
