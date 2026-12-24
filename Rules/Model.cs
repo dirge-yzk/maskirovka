@@ -36,6 +36,7 @@ public sealed class Config
     public bool Feints = true;          // 気配：主攻と囮の戦線だけが、相手に同じ気配を見せる（false なら全戦線に気配が出て、手がかりにならない）
     public bool ArtilleryFirst = true;  // 準備砲撃：砲兵が前線の部隊より先に撃つ（false なら後に撃つ）
     public bool DugIn = true;           // 塹壕が砲兵のダメージを軽減し、対戦車砲の体力が3になる（false なら軽減なし、体力1）
+    public bool SkyLane = true;         // 空の戦線：航空機が残り、制空権を奪い合う（false なら空域ごとの1回限りの任務）
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }
@@ -49,6 +50,9 @@ public static class Data
     public const int ReorganizeStep = 3; // 破棄した札より、この額まで高い札を得る
     public const int MaxPlanes = 6;
     public const int BombDamage = 3;
+    public const int MaxSky = 2;         // 制空権の最大の段階
+    public const int StrikeSky = 2;      // 対地攻撃に必要な段階（偵察は1段階から）
+    public const int SkyDiscount = 1;    // 空で押されている側の、戦闘機の値引き
     public const int FortifyRepair = 3;
     public const int TrenchCover = 1;    // 塹壕にいる部隊が砲兵から受けるダメージの軽減
     public const int MaxBluff = 8;
@@ -76,6 +80,9 @@ public static class Data
         UnitType.Artillery => 4, UnitType.MediumTank => 5, _ => 8
     };
     public static int Cost(PlaneType p) => p == PlaneType.Fighter ? 2 : 3;
+    /// <summary>空の戦線での体力と攻撃。</summary>
+    public static int MaxHp(PlaneType p) => p == PlaneType.Fighter ? 3 : 2;
+    public static int Attack(PlaneType p) => p == PlaneType.Fighter ? 2 : 1;
     public static int MaxHp(UnitType u) => u switch
     {
         UnitType.Infantry or UnitType.AntiTank => 3, UnitType.MediumTank => 4, UnitType.HeavyTank => 6, _ => 1
@@ -122,6 +129,8 @@ public sealed class Aircraft(PlaneType type, Zone zone, int lane)
 {
     public PlaneType Type { get; } = type;
     public Zone Zone { get; set; } = zone;
+    public int Hp { get; set; } = Data.MaxHp(type); // 空の戦線だけで使う
+    public bool Revealed { get; set; }      // 空の戦線で、戦うか対地攻撃をすると公開される
     public int Lane { get; set; } = lane;   // 戦場上空で受け持つ戦線（相手には見えない）
 }
 
@@ -196,6 +205,8 @@ public enum EventKind
     AttackSign,     // Lane。主攻か囮の気配が見えた。Side は気配を出した側
     MainAttack,     // Lane。主攻が読まれずに成功した。Side は攻めた側
     MainAttackRead, // Lane。主攻が敵の予備に読まれた。Side は読んだ側
+    SkyShifted,     // Amount（Side から見た制空権の段階）。Side の側へ動いた
+    Recon,          // Lane。Side は偵察した側（見えたものは View で確かめる）
     GameWon,        // Side
 }
 
@@ -204,7 +215,7 @@ public sealed record GameEvent(int Turn, Nation Side, EventKind Kind, int Lane =
 
 [JsonDerivedType(typeof(PlayCard), "play"), JsonDerivedType(typeof(BuyCard), "buy"), JsonDerivedType(typeof(Produce), "produce")]
 [JsonDerivedType(typeof(ProducePlane), "plane"), JsonDerivedType(typeof(MovePlane), "moveplane"), JsonDerivedType(typeof(DigTrench), "trench")]
-[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(EndTurn), "end")]
+[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(Recon), "recon"), JsonDerivedType(typeof(AirStrike), "airstrike"), JsonDerivedType(typeof(EndTurn), "end")]
 public abstract record GameAction;
 public sealed record PlayCard(Card Card, int Lane = 0, Card? Trash = null, Card? Gain = null) : GameAction;
 public sealed record BuyCard(Card Card) : GameAction;
@@ -222,4 +233,8 @@ public sealed record FuelPush(int Lane) : GameAction;
 public sealed record Plan(int Main) : GameAction;
 /// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。</summary>
 public sealed record Guard(int Lane) : GameAction;
+/// <summary>偵察。制空権が1段階以上なら、その戦線で最も前線に近い伏せカードを1枚公開する。1ターン1回、無料。</summary>
+public sealed record Recon(int Lane) : GameAction;
+/// <summary>対地攻撃。制空権が2段階で爆撃機がいれば、その戦線の敵の先頭にダメージを与える。1ターン1回、無料。</summary>
+public sealed record AirStrike(int Lane) : GameAction;
 public sealed record EndTurn : GameAction;

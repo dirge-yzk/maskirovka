@@ -61,6 +61,8 @@ public sealed class Match
                 all.Add(new Produce(u, i, false, v.DiscountReady));
                 if (v.RailReady) all.Add(new Produce(u, i, true, v.DiscountReady));
             }
+            all.Add(new Recon(i));
+            all.Add(new AirStrike(i));
             all.Add(new FuelPush(i));
             all.Add(new Relieve(i));
             for (int k = 0; k < v.Lanes[i].Cells.Length; k++)
@@ -71,7 +73,8 @@ public sealed class Match
                 if (i < Data.Lanes - 1) all.Add(new Transfer(i, k, i + 1));
             }
         }
-        Zone[] zones = [Zone.Battlefield, Data.Home(v.Me), Data.Home(Game.Other(v.Me))];
+        if (v.SkyLane) all.AddRange(Enum.GetValues<PlaneType>().Select(t => new ProducePlane(t, Zone.Battlefield)));
+        Zone[] zones = v.SkyLane ? [] : [Zone.Battlefield, Data.Home(v.Me), Data.Home(Game.Other(v.Me))];
         foreach (var z in zones)
         {
             for (int i = 0; i < (z == Zone.Battlefield ? Data.Lanes : 1); i++)

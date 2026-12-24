@@ -53,7 +53,13 @@ void Board()
         });
         Console.WriteLine($"{Names.Lane(i)}: {string.Join(" ", cells)}");
     }
-    Console.WriteLine("航空: 自軍 " + string.Join("、", v.MyPlanes.Select(p => $"{Names.Of(p.Type!.Value, v.Me)}（{Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}）")) + " / 敵 " + string.Join("、", v.EnemyPlanes.GroupBy(p => p.Zone).Select(g => $"{Names.Of(g.Key)}に{g.Count()}機")));
+    if (v.SkyLane)
+    {
+        string Fleet(PlaneView[] ps, Nation s) => ps.Length == 0 ? "なし" : string.Join(" ", ps.Select(p => p.Type is { } t ? $"{Names.Of(t, s)}（{p.Hp}）" : "？"));
+        string level = v.Sky == 0 ? "互角" : $"{(v.Sky > 0 ? "自分" : "敵")}が{Math.Abs(v.Sky)}段階優勢";
+        Console.WriteLine($"空: {level}  自軍 {Fleet(v.MyPlanes, v.Me)} / 敵 {Fleet(v.EnemyPlanes, Game.Other(v.Me))}（左が先頭、数字は体力）");
+    }
+    else Console.WriteLine("航空: 自軍 " + string.Join("、", v.MyPlanes.Select(p => $"{Names.Of(p.Type!.Value, v.Me)}（{Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}）")) + " / 敵 " + string.Join("、", v.EnemyPlanes.GroupBy(p => p.Zone).Select(g => $"{Names.Of(g.Key)}に{g.Count()}機")));
     if (v.EnemyReports.Count > 0) Console.WriteLine($"敵の前の番の生産: {v.EnemyReports[^1].Units}体、合計{v.EnemyReports[^1].Coins}コイン");
     if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻の戦線を伏せて選べます。主攻と囮の戦線には、同じ気配が出ます");
     string Signs(bool[] s) => string.Join("、", Enumerable.Range(0, Data.Lanes).Where(i => s[i]).Select(Names.Lane)) is { Length: > 0 } t ? t : "なし";
@@ -68,6 +74,9 @@ string Text(GameAction a) => a switch
     PlayCard p => $"使う {Names.Of(p.Card)}" + (p.Card is Card.Decrypt or Card.Fortify or Card.Offensive ? $" → {Names.Lane(p.Lane)}" : "") + (p.Trash is { } t ? $"（{Names.Of(t)}→{Names.Of(p.Gain!.Value)}）" : "") + $" … {Names.Describe(p.Card)}",
     BuyCard b => $"買う {Names.Of(b.Card)}({Data.Price(b.Card)}) … {Names.Describe(b.Card)}",
     Produce p => $"作る {Names.Of(p.Type, side)}〔{Names.Kind(p.Type)}〕({Data.Cost(p.Type)}) → {Names.Lane(p.Lane)}{(p.UseRail ? "（鉄道）" : "")}",
+    ProducePlane p when match.View.SkyLane => $"作る {Names.Of(p.Type, side)}({(p.Type == PlaneType.Fighter ? match.View.FighterCost : Data.Cost(p.Type))}) → 空 … {Names.Describe(p.Type)}",
+    Recon r => $"偵察 → {Names.Lane(r.Lane)}",
+    AirStrike r => $"対地攻撃 → {Names.Lane(r.Lane)}",
     ProducePlane p => $"作る {Names.Of(p.Type, side)}({Data.Cost(p.Type)}) → {Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}",
     MovePlane p => $"転属 {p.Index + 1}機目 → {Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}",
     DigTrench d => $"塹壕({Data.TrenchCost}) → {Names.Lane(d.Lane)}の左から{d.Cell + 1}マス目",
@@ -97,6 +106,10 @@ void ShowEvents()
             EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",
+            EventKind.FightersLost when match.Game.Config.SkyLane => $"空: {s}の戦闘機が撃墜された",
+            EventKind.SkyShifted => $"空: 制空権が{s}の側へ動いた",
+            EventKind.Recon => $"{Names.Lane(e.Lane)}: {s}が偵察",
+            EventKind.BombHit when match.Game.Config.SkyLane => $"{Names.Lane(e.Lane)}: {s}の対地攻撃",
             EventKind.BombHit => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃が成功",
             _ => null
         };

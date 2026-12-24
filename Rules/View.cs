@@ -2,7 +2,7 @@ namespace FogFront.Rules;
 
 /// <summary>Type が null なら伏せカード。</summary>
 public sealed record UnitView(UnitType? Type, int Hp, int BornTurn, bool Revealed);
-public sealed record PlaneView(PlaneType? Type, Zone Zone, int Lane);
+public sealed record PlaneView(PlaneType? Type, Zone Zone, int Lane, int Hp = 0, bool Revealed = false);
 public sealed record CellView(bool Mine, UnitView? Unit, bool Trench, int Durability);
 public sealed record LaneView(CellView[] Cells, int MyFront, int EnemyFront, int Landing, int RailLanding, int Dir, int MyOwned, int EnemyOwned);
 
@@ -24,6 +24,11 @@ public sealed class PlayerView
     public required bool Air { get; init; }
     public required bool PlaneBuilt { get; init; }
     public required bool PlaneMoved { get; init; }
+    public required bool SkyLane { get; init; }    // 空の戦線。航空機は並び順（先頭が 0）で、公開された敵機だけ機種と体力が見える
+    public required int Sky { get; init; }         // 制空権の段階（-2〜2。正なら自分が優勢）
+    public required bool CanRecon { get; init; }   // いま偵察できる（伏せカードの有無は問わない）
+    public required bool CanStrike { get; init; }  // いま対地攻撃できる（標的の有無は問わない）
+    public required int FighterCost { get; init; } // 値引きを含む
     public required int Actions { get; init; }
     public required bool TrenchDug { get; init; }
     public required bool Transferred { get; init; }
@@ -61,8 +66,11 @@ public sealed class PlayerView
             MyDeck = p.AllCards.Order().ToArray(), Market = g.Market.ToArray(),
             EnemyReports = g.Players[(int)foe].Reports.ToArray(),
             EnemyPurchases = g.Players[(int)foe].Purchases.ToArray(),
-            MyPlanes = p.Planes.Select(x => new PlaneView(x.Type, x.Zone, x.Lane)).ToArray(),
-            EnemyPlanes = g.Players[(int)foe].Planes.Select(x => new PlaneView(all ? x.Type : null, x.Zone, all ? x.Lane : -1)).ToArray(),
+            MyPlanes = p.Planes.Select(x => new PlaneView(x.Type, x.Zone, x.Lane, x.Hp, x.Revealed)).ToArray(),
+            EnemyPlanes = g.Players[(int)foe].Planes.Select(x => new PlaneView(all || x.Revealed ? x.Type : null, x.Zone, all ? x.Lane : -1, all || x.Revealed ? x.Hp : 0, x.Revealed)).ToArray(),
+            SkyLane = g.Config.SkyLane, Sky = g.Sky(me), FighterCost = g.PlaneCost(me, PlaneType.Fighter),
+            CanRecon = g.Config is { Air: true, SkyLane: true } && !p.ReconDone && g.Sky(me) >= 1,
+            CanStrike = g.Config is { Air: true, SkyLane: true } && !p.StrikeDone && g.Sky(me) >= Data.StrikeSky && p.Planes.Any(x => x.Type == PlaneType.Bomber),
             Air = g.Config.Air, Combos = g.Config.Combos, PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,
             Actions = p.Actions, TrenchDug = p.TrenchDug, Transferred = p.Transferred,
             RailReady = p.RailReady, DiscountReady = p.DiscountReady, HasSpent = p.Spent > 0, Manpower = p.Manpower, CanRecruit = p.CanRecruit, EnemyManpower = g.Players[(int)foe].Manpower,

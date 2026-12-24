@@ -447,6 +447,7 @@ public class RulesTests
     public void FightersStopUnescortedBomberAndBothAreSpent()
     {
         var g = New();
+        g.Config.SkyLane = false; // 旧ルール
         Put(g, 1, 4, UnitType.MediumTank);
         g.Players[0].Planes.Add(new(PlaneType.Bomber, Zone.Battlefield, 1));
         g.Players[1].Planes.AddRange([new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 1)]);
@@ -460,6 +461,7 @@ public class RulesTests
     public void EscortedBomberGetsThroughAndRaidsAreOnePerTurn()
     {
         var g = New();
+        g.Config.SkyLane = false; // 旧ルール
         Put(g, 1, 4, UnitType.MediumTank);
         g.Players[0].Planes.AddRange([new(PlaneType.Bomber, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Bomber, Zone.SovietHome, 0), new(PlaneType.Bomber, Zone.SovietHome, 0)]);
         g.Players[1].Planes.AddRange([new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 0)]);
@@ -468,6 +470,97 @@ public class RulesTests
         Assert.Equal(1, g.Players[1].AllCards.Count(c => c == Card.RaidDamage));
         Assert.Single(g.Players[0].Planes);
         Assert.Equal(0, Assert.Single(g.Players[1].Planes).Lane); // 別の戦線の戦闘機は関わらない
+    }
+
+    static void Fly(Game g, Nation s, params PlaneType[] ts) => g.Players[(int)s].Planes.AddRange(ts.Select(t => new Aircraft(t, Zone.Battlefield, 0)));
+
+    [Fact]
+    public void UncontestedFighterTakesTheSkyAndLosingItDecays()
+    {
+        var g = New();
+        Fly(g, Nation.Germany, PlaneType.Fighter);
+        End(g, 2); Assert.Equal(1, g.Sky(Nation.Germany));
+        End(g, 4); Assert.Equal(2, g.Sky(Nation.Germany)); // 2段階が上限
+        Assert.Equal(-2, g.Sky(Nation.Soviet));
+        g.Players[0].Planes.Clear();
+        Fly(g, Nation.Germany, PlaneType.Bomber); // 爆撃機だけでは保てない
+        End(g, 2); Assert.Equal(1, g.Sky(Nation.Germany));
+        End(g, 4); Assert.Equal(0, g.Sky(Nation.Germany));
+    }
+
+    [Fact]
+    public void LeadPlanesFightAndKillShiftsTheSky()
+    {
+        var g = New();
+        Fly(g, Nation.Germany, PlaneType.Fighter); Fly(g, Nation.Soviet, PlaneType.Fighter, PlaneType.Bomber);
+        End(g); // ソ連の先頭が撃つ
+        Assert.Equal(1, g.Players[0].Planes[0].Hp);
+        Assert.Equal(new PlaneView(PlaneType.Fighter, Zone.Battlefield, -1, 3, true), PlayerView.Of(g, Nation.Germany).EnemyPlanes[0]);
+        Assert.Null(PlayerView.Of(g, Nation.Germany).EnemyPlanes[1].Type); // 後ろの機種は見えない
+        End(g, 2);
+        Assert.Empty(g.Players[0].Planes);
+        Assert.Equal(1, g.Sky(Nation.Soviet));
+    }
+
+    [Fact]
+    public void FighterGoesAheadOfBomberAndIsCheaperWhenLosing()
+    {
+        var g = New();
+        Fly(g, Nation.Germany, PlaneType.Bomber); Fly(g, Nation.Soviet, PlaneType.Fighter);
+        End(g, 2); // 爆撃機が撃墜される
+        Assert.Empty(g.Players[0].Planes);
+        Assert.Equal(-1, g.Sky(Nation.Germany));
+        Fly(g, Nation.Germany, PlaneType.Bomber);
+        Give(g, Card.Coin1);
+        g.Apply(new ProducePlane(PlaneType.Fighter, Zone.Battlefield));
+        Assert.Equal([PlaneType.Fighter, PlaneType.Bomber], g.Players[0].Planes.Select(x => x.Type));
+        Assert.Equal(0, g.Players[0].Coins);
+    }
+
+    [Fact]
+    public void ReconShowsOneHiddenUnitNearestTheFront()
+    {
+        var g = New();
+        Assert.Equal("制空権がありません", g.WhyNot(new Recon(0)));
+        Fly(g, Nation.Germany, PlaneType.Fighter);
+        End(g, 2);
+        Put(g, 0, 4, UnitType.Infantry); g.Lanes[0].Cells[4].Unit!.Revealed = true;
+        Put(g, 0, 5, UnitType.HeavyTank); Put(g, 0, 6, UnitType.AntiTank);
+        g.Apply(new Recon(0));
+        var cells = PlayerView.Of(g, Nation.Germany).Lanes[0].Cells;
+        Assert.Equal(UnitType.HeavyTank, cells[5].Unit!.Type);
+        Assert.Null(cells[6].Unit!.Type);
+        Assert.Equal("偵察は1ターン1回です", g.WhyNot(new Recon(0)));
+        Assert.DoesNotContain(g.Log, e => e.Unit != null); // 正体は記録に残らない
+    }
+
+    [Fact]
+    public void ReconCannotSeeThroughAttackSigns()
+    {
+        var g = New();
+        Fly(g, Nation.Soviet, PlaneType.Fighter);
+        End(g, 4); // 3ターン目のドイツ
+        Put(g, 0, 2, UnitType.Decoy); Put(g, 1, 2, UnitType.Infantry); Put(g, 2, 2, UnitType.Infantry);
+        g.Apply(new Plan(1));
+        End(g);
+        Assert.NotNull(g.WhyNot(new Recon(0)));
+        Assert.NotNull(g.WhyNot(new Recon(1)));
+        Assert.Null(g.WhyNot(new Recon(2)));
+    }
+
+    [Fact]
+    public void AirStrikeNeedsFullControlAndABomberAndLeavesItAlive()
+    {
+        var g = New();
+        Fly(g, Nation.Germany, PlaneType.Fighter, PlaneType.Bomber);
+        End(g, 2);
+        Put(g, 1, 4, UnitType.HeavyTank);
+        Assert.NotNull(g.WhyNot(new AirStrike(1))); // まだ1段階
+        End(g, 2);
+        g.Apply(new AirStrike(1));
+        Assert.Equal(3, g.Lanes[1].Cells[4].Unit!.Hp);
+        Assert.Equal(2, g.Players[0].Planes.Count);
+        Assert.NotNull(g.WhyNot(new AirStrike(1)));
     }
 
     [Fact]

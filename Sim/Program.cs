@@ -3,8 +3,8 @@ using FogFront.Rules;
 
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
-// 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、nobarrage は砲兵の先制射撃を、nodugin は塹壕の砲撃軽減と対戦車砲の体力を、旧ルールに戻す
-Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), ArtilleryFirst = !args.Contains("nobarrage"), DugIn = !args.Contains("nodugin") };
+// 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、nobarrage は砲兵の先制射撃を、nodugin は塹壕の砲撃軽減と対戦車砲の体力を、nosky は空の戦線を、旧ルールに戻す
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), ArtilleryFirst = !args.Contains("nobarrage"), DugIn = !args.Contains("nodugin"), SkyLane = !args.Contains("nosky") };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {
@@ -34,6 +34,8 @@ static Result Play(Brain a, Brain b, int seed, Config c)
         if (act is Produce { Overpay: > 0, Type: not UnitType.Decoy }) Count("*本物に上乗せ");
         if (act is PlayCard { Card: Card.Offensive }) Count("*攻勢");
         if (act is Relieve) Count("*交代");
+        if (act is Recon) Count("*偵察");
+        if (act is EndTurn) Count($"*空{Math.Abs(g.Sky(Nation.Germany))}段階");
         if (act is Transfer) Count("*転進");
         if (act is Plan { Main: < 0 }) Count("*主攻なし");
         g.Apply(act);
@@ -232,6 +234,8 @@ V("塹壕禁止", b => b.NoTrench = true);
 V("交代禁止", b => b.NoRelieve = true);
 V("転進禁止", b => b.NoTransfer = true);
 V("転属禁止", b => b.NoReassign = true);
+V("偵察禁止", b => b.NoRecon = true);
+V("対地攻撃禁止", b => b.NoStrike = true);
 foreach (var u in Enum.GetValues<UnitType>()) V($"{u}禁止", b => b.BanUnits.Add(u));
 foreach (var p in Enum.GetValues<PlaneType>()) V($"{p}禁止", b => b.BanPlanes.Add(p));
 V("航空全禁止", b => b.BanPlanes = [PlaneType.Fighter, PlaneType.Bomber]);

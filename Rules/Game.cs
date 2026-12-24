@@ -7,7 +7,7 @@ public sealed class PlayerState
     public List<Purchase> Purchases = [];
     public List<Aircraft> Planes = [];
     public int Spent, Bonus;
-    public bool PlaneBuilt, PlaneMoved, TrenchDug, Transferred, RailReady, DiscountReady;
+    public bool PlaneBuilt, PlaneMoved, ReconDone, StrikeDone, TrenchDug, Transferred, RailReady, DiscountReady;
     public bool[] ProducedInLane = new bool[Data.Lanes], DecoyInLane = new bool[Data.Lanes], Fueled = new bool[Data.Lanes];
     public int UnitCoins, UnitCount, Manpower;
     public int Actions = 1, ActionsPlayed; // 残りの行動回数と、このターンに使った枚数
@@ -23,7 +23,7 @@ public sealed class PlayerState
         var c = (PlayerState)MemberwiseClone();
         c.Draw = [.. Draw]; c.Hand = [.. Hand]; c.Discard = [.. Discard]; c.InPlay = [.. InPlay];
         c.Reports = [.. Reports]; c.Purchases = [.. Purchases];
-        c.Planes = Planes.Select(p => new Aircraft(p.Type, p.Zone, p.Lane)).ToList();
+        c.Planes = Planes.Select(p => new Aircraft(p.Type, p.Zone, p.Lane) { Hp = p.Hp, Revealed = p.Revealed }).ToList();
         c.ProducedInLane = [.. ProducedInLane]; c.DecoyInLane = [.. DecoyInLane]; c.Fueled = [.. Fueled]; c.Signs = [.. Signs];
         return c;
     }
@@ -43,6 +43,7 @@ public sealed class Game
     public int Turn { get; private set; } = 1;
     public Nation? Winner { get; private set; }
     public bool Stalemate { get; private set; }
+    int _sky; // 制空権。正ならドイツ、負ならソ連が優勢
     public bool Over => Winner != null || Stalemate;
     public event Action<Nation, int>? Captured;               // 制圧した側、戦線
     public event Action<Nation, UnitType>? Killed;   // 倒した側、対象
@@ -94,6 +95,7 @@ public sealed class Game
         Lanes = o.Lanes.Select(l => l.Copy(o.Config)).ToArray();
         Players = o.Players.Select(p => p.Copy()).ToArray();
         MarketDeck = [.. o.MarketDeck]; Market = [.. o.Market];
+        _sky = o._sky;
         (Current, Turn, Winner, Stalemate) = (o.Current, o.Turn, o.Winner, o.Stalemate);
     }
     Game Copy() => new(this);
@@ -134,6 +136,8 @@ public sealed class Game
             case Transfer a: DoTransfer(p, a); break;
             case Plan a: DoPlan(p, a); break;
             case Guard a: DoGuard(p, a); break;
+            case Recon a: DoRecon(p, a); break;
+            case AirStrike a: DoAirStrike(p, a); break;
             case EndTurn: DoEndTurn(p); break;
             default: throw new IllegalActionException("不明な行動です");
         }
@@ -239,14 +243,85 @@ public sealed class Game
         Need(!p.PlaneBuilt, "航空機の生産は1ターン1機です");
         Need(p.Planes.Count < Data.MaxPlanes, "航空機は6機までです");
         Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
-        int cost = Data.Cost(a.Type);
-        Pay(p, cost);
-        p.Planes.Add(new Aircraft(a.Type, a.Zone, a.Lane));
+        Need(!Config.SkyLane || a.Zone == Zone.Battlefield && a.Lane == 0, "航空機は空の戦線へ送ります");
+        Pay(p, PlaneCost(Current, a.Type));
+        // 空の戦線では、戦闘機が爆撃機の前に入る
+        int at = Config.SkyLane && a.Type == PlaneType.Fighter ? p.Planes.TakeWhile(x => x.Type == PlaneType.Fighter).Count() : p.Planes.Count;
+        p.Planes.Insert(at, new Aircraft(a.Type, a.Zone, a.Lane));
         p.PlaneBuilt = true;
+    }
+
+    /// <summary>s から見た制空権の段階（負なら敵が優勢）。</summary>
+    public int Sky(Nation s) => s == Nation.Germany ? _sky : -_sky;
+    /// <summary>空で押されている側は、戦闘機を安く作れる。</summary>
+    public int PlaneCost(Nation s, PlaneType t) => Data.Cost(t) - (Config.SkyLane && t == PlaneType.Fighter && Sky(s) < 0 ? Data.SkyDiscount : 0);
+
+    void ShiftSky(Nation toward)
+    {
+        int next = Math.Clamp(_sky + (toward == Nation.Germany ? 1 : -1), -Data.MaxSky, Data.MaxSky);
+        if (next == _sky) return;
+        _sky = next;
+        Emit(toward, EventKind.SkyShifted, amount: Sky(toward));
+    }
+
+    /// <summary>
+    /// 空の戦線。双方に航空機がいれば、手番側の先頭が敵の先頭を攻撃し、撃墜すると制空権が1段階動く。
+    /// 敵機がいなければ、戦闘機のいる側へ1段階動く。戦闘機のいない側の優勢は、1段階ずつ失われる。
+    /// </summary>
+    void SkyPhase(Nation s)
+    {
+        var me = Players[(int)s]; var foe = Players[1 - (int)s];
+        bool fighter = me.Planes.Any(x => x.Type == PlaneType.Fighter);
+        if (me.Planes.Count > 0 && foe.Planes.Count > 0)
+        {
+            Aircraft a = me.Planes[0], b = foe.Planes[0];
+            a.Revealed = b.Revealed = true;
+            b.Hp -= Data.Attack(a.Type);
+            if (b.Hp > 0) return;
+            foe.Planes.RemoveAt(0);
+            Emit(Other(s), b.Type == PlaneType.Bomber ? EventKind.BomberShotDown : EventKind.FightersLost, zone: Zone.Battlefield, amount: 1);
+            ShiftSky(s);
+        }
+        else if (fighter) ShiftSky(s);
+        else if (Sky(s) > 0) ShiftSky(Other(s));
+    }
+
+    void DoRecon(PlayerState p, Recon a)
+    {
+        Need(Config.Air && Config.SkyLane, "空の戦線は無効です");
+        Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
+        Need(!p.ReconDone, "偵察は1ターン1回です");
+        Need(Sky(Current) >= 1, "制空権がありません");
+        var lane = Lanes[a.Lane]; var foe = Other(Current);
+        Need(!Config.Feints || !Players[(int)foe].Signs[a.Lane], "気配が出ている戦線は、偽装が厳重で偵察できません"); // 主攻と囮の読み合いを守る
+        int i = lane.Front(foe);
+        while (lane.Owns(foe, i) && lane.Cells[i].Unit is not { Revealed: false }) i -= Lane.Dir(foe);
+        Need(lane.Owns(foe, i), "その戦線に伏せカードがありません");
+        lane.Cells[i].Unit!.Revealed = true;
+        p.ReconDone = true;
+        Emit(Current, EventKind.Recon, a.Lane);
+        RevealFronts();
+    }
+
+    void DoAirStrike(PlayerState p, AirStrike a)
+    {
+        Need(Config.Air && Config.SkyLane, "空の戦線は無効です");
+        Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
+        Need(!p.StrikeDone, "対地攻撃は1ターン1回です");
+        Need(Sky(Current) >= Data.StrikeSky, $"制空権が{Data.StrikeSky}段階必要です");
+        var bomber = p.Planes.FirstOrDefault(x => x.Type == PlaneType.Bomber);
+        Need(bomber != null, "爆撃機がいません");
+        Need(HasTarget(Current, new Aircraft(PlaneType.Bomber, Zone.Battlefield, a.Lane)), "攻撃できる部隊がいません");
+        bomber!.Revealed = true;
+        p.StrikeDone = true;
+        Emit(Current, EventKind.BombHit, a.Lane, zone: Zone.Battlefield);
+        Damage(Current, Lanes[a.Lane], Data.BombDamage, ranged: true);
+        Bombed?.Invoke(Current, Zone.Battlefield);
     }
 
     void DoMovePlane(PlayerState p, MovePlane a)
     {
+        Need(!Config.SkyLane, "空の戦線では転属できません");
         Need(!p.PlaneMoved, "転属は1ターン1機です");
         Need(a.Index >= 0 && a.Index < p.Planes.Count && a.Lane >= 0 && a.Lane < Lanes.Length, "指定が不正です");
         (p.Planes[a.Index].Zone, p.Planes[a.Index].Lane) = (a.Zone, a.Lane);
@@ -344,7 +419,7 @@ public sealed class Game
         p.Hand.Clear();
         DrawHand(p);
         p.Spent = p.Bonus = p.UnitCoins = p.UnitCount = 0;
-        p.Planned = p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
+        p.Planned = p.LastLevy = p.PlaneBuilt = p.PlaneMoved = p.ReconDone = p.StrikeDone = p.TrenchDug = p.Transferred = p.RailReady = p.DiscountReady = false;
         Array.Clear(p.ProducedInLane);
         Array.Clear(p.DecoyInLane);
         Array.Clear(p.Fueled);
@@ -360,7 +435,8 @@ public sealed class Game
     void AutoResolve(Nation s)
     {
         Players[(int)s].Bonus = Config.MobilizationCoins * Lanes.Sum(l => l.Owned(s) == 1 ? 2 : l.Owned(s) == 2 ? 1 : 0);
-        if (Config.Air) AirPhase(s);
+        if (Config.Air && Config.SkyLane) SkyPhase(s);
+        else if (Config.Air) AirPhase(s);
         for (int li = 0; li < Lanes.Length && Winner == null; li++) ResolveLane(s, li);
         if (Winner == null) MainAttack(s);
     }

@@ -38,8 +38,9 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 | `PlayCard(card, Lane, Trash, Gain)` | 手札の行動カードを使う。暗号解読、築城、攻勢は `Lane` が必要。再編は `Trash`（破棄する札）と `Gain`（得る札）が必要 |
 | `BuyCard(card)` | 市場の札か、常設の輸送隊を買う |
 | `Produce(type, lane, UseRail, UseDiscount, Overpay)` | 地上部隊を作る。`UseRail` は `View.RailReady`、`UseDiscount` は `View.DiscountReady` のときだけ使える。`Overpay` はどの部隊にも付けられる上乗せ額（0〜`Data.MaxBluff`） |
-| `ProducePlane(type, zone, lane)` | 航空機を作る。戦場上空なら、受け持つ戦線を選ぶ |
-| `MovePlane(index, zone, lane)` | 航空機を転属させる。`index` は `View.MyPlanes` の番号 |
+| `ProducePlane(type, Zone.Battlefield)` | 航空機を作り、空の戦線へ送る。戦闘機の価格は `View.FighterCost`（値引きがあるため） |
+| `Recon(lane)` | 偵察。`View.CanRecon` のときだけ使える。戦線ごとの可否は `WhyNot` に聞く |
+| `AirStrike(lane)` | 対地攻撃。`View.CanStrike` のときだけ使える |
 | `DigTrench(lane, cell)` | 塹壕を掘る |
 | `Transfer(fromLane, cell, toLane)` | 伏せた部隊を隣の戦線へ移す |
 | `Relieve(lane)` | 前線とすぐ後ろの部隊を入れ替える |
@@ -62,7 +63,8 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 - 敵の気配は `View.EnemySigns`、敵に見えている自分の気配は `View.MySigns` です（どちらも戦線ごと）。気配は主攻か囮のどちらかで、区別できないことがこのゲームの山場なので、目立たせてください。
 - 自分が伏せた主攻と予備は `View.MyMain` と `View.MyGuard`、次の作戦ターンは `View.NextPlanTurn` です。敵の主攻は見えません（`EnemyMain` は検証用で、常に -1）。作戦や予備を選ばずにターンを終えようとしたら、注意を出すと親切です。
 - `Landing` は新しい部隊が届くマス、`RailLanding` は鉄道輸送のときに届くマスです（-1 なら空きなし）。
-- 敵の航空機は、空域だけが見えます。機種は null、戦線は -1 です。
+- 空の戦線は `View.Sky` が制空権の段階です（-2〜2。正なら自分が優勢）。`View.MyPlanes` と `View.EnemyPlanes` は先頭から順に並び、まだ公開されていない敵機は `Type` が null です。
+- `MovePlane` と、`PlaneView` の `Zone`、`Lane` は旧ルール（`Config.SkyLane = false`）用です。
 
 ## 推理のための情報
 このゲームの核は、伏せカードの推理です。次の情報は、いつでも見られるようにしてください。
@@ -89,6 +91,6 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 2. 手札、コイン、残りの行動回数、人的資源（両国）
 3. 市場の5枚と、常設の輸送隊
 4. 生産（地上、航空）と命令（転進、交代、塹壕、燃料投入）
-5. 3つの空域
+5. 空の戦線。制空権の段階、双方の航空機の列と体力、偵察と対地攻撃
 6. 敵の公開情報と、出来事の記録
 7. ターン終了、保存、再開

@@ -53,6 +53,9 @@ public static class Names
         Card.TotalWar => "2コイン。このターンに先に使った行動カード1枚ごとに+1コイン",
         _ => "選んだ1本の戦線を、その場でもう一度動かす"
     };
+    public static string Describe(PlaneType p) => p == PlaneType.Fighter
+        ? "空戦に強い。爆撃機の前に出て、制空権を取る"
+        : $"空戦に弱い。制空権が{Data.StrikeSky}段階あれば、毎ターン地上の先頭に{Data.BombDamage}ダメージ";
     public static string Describe(UnitType u) => u switch
     {
         UnitType.Infantry => "安い前衛。塹壕の歩兵・工兵には効かない",
