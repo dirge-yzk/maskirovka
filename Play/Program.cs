@@ -55,6 +55,7 @@ void Board()
     }
     Console.WriteLine("航空: 自軍 " + string.Join("、", v.MyPlanes.Select(p => $"{Names.Of(p.Type!.Value, v.Me)}（{Names.Of(p.Zone)}{(p.Zone == Zone.Battlefield ? "・" + Names.Lane(p.Lane) : "")}）")) + " / 敵 " + string.Join("、", v.EnemyPlanes.GroupBy(p => p.Zone).Select(g => $"{Names.Of(g.Key)}に{g.Count()}機")));
     if (v.EnemyReports.Count > 0) Console.WriteLine($"敵の前の番の生産: {v.EnemyReports[^1].Units}体、合計{v.EnemyReports[^1].Coins}コイン");
+    Console.WriteLine($"切り札: {Names.Trump(v.Me)} {(v.TrumpReady ? "使える" : v.TrumpLeft ? $"{v.TrumpFrom}ターン目から" : "使用済み")} / 敵の{Names.Trump(Game.Other(v.Me))} {(v.EnemyTrumpLeft ? "残っている" : "使用済み")}");
     if (v.CanPlan) Console.WriteLine("作戦ターン: 主攻の戦線を伏せて選べます。主攻と囮の戦線には、同じ気配が出ます");
     string Signs(bool[] s) => string.Join("、", Enumerable.Range(0, Data.Lanes).Where(i => s[i]).Select(Names.Lane)) is { Length: > 0 } t ? t : "なし";
     if (v.EnemySigns.Any(x => x)) Console.WriteLine($"敵の主攻の気配: {Signs(v.EnemySigns)}（囮かもしれません）  自分の予備: {(v.MyGuard < 0 ? "未定" : Names.Lane(v.MyGuard))}");
@@ -75,6 +76,7 @@ string Text(GameAction a) => a switch
     Relieve r => $"交代 {Names.Lane(r.Lane)}の前線と後続",
     FuelPush f => $"燃料投入({match.View.FuelCost}) → {Names.Lane(f.Lane)}",
     Plan p => $"作戦 主攻 → {(p.Main < 0 ? "なし" : Names.Lane(p.Main))}",
+    Trump t => $"切り札「{Names.Trump(side)}」{(side == Nation.Germany ? $" → {Names.Lane(t.Lane)}" : "")} … {Names.DescribeTrump(side)}",
     Guard g => $"予備 → {Names.Lane(g.Lane)}",
     _ => "ターン終了"
 };
@@ -95,6 +97,7 @@ void ShowEvents()
             EventKind.AttackSign => $"{Names.Lane(e.Lane)}: {s}の主攻の気配",
             EventKind.MainAttack => $"{Names.Lane(e.Lane)}: {s}の主攻。もう一度動く",
             EventKind.MainAttackRead => $"{Names.Lane(e.Lane)}: {s}の予備が、{foe}の主攻を迎え撃つ",
+            EventKind.TrumpPlayed => $"{s}が切り札「{Names.Trump(e.Side)}」を発動{(e.Lane >= 0 ? $"（{Names.Lane(e.Lane)}）" : "")}",
             EventKind.FuelPushed => $"{Names.Lane(e.Lane)}: {s}が燃料投入",
             EventKind.BomberShotDown => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃機が撃墜された",
             EventKind.BombHit => $"{Names.Of(e.Zone!.Value)}: {s}の爆撃が成功",

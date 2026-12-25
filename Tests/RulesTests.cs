@@ -5,7 +5,7 @@ public class RulesTests
 {
     static Game New(int seed = 1)
     {
-        var g = new Game(new Config { Reserve = 0, MobilizationCoins = 0, Durability = 6, CapitalDurability = 12 }, seed); // 小さな盤面で確かめる
+        var g = new Game(new Config { Opening = false, Reserve = 0, MobilizationCoins = 0, Durability = 6, CapitalDurability = 12 }, seed); // 小さな盤面で確かめる
         foreach (var c in g.Lanes.SelectMany(l => l.Cells)) c.Trench = false; // 塹壕は各テストで明示する
         return g;
     }
@@ -17,10 +17,10 @@ public class RulesTests
     static void End(Game g, int n = 1) { for (int i = 0; i < n; i++) g.Apply(new EndTurn()); }
     static void Give(Game g, params Card[] cards) { var h = g.Players[(int)g.Current].Hand; h.Clear(); h.AddRange(cards); }
 
-    // 紙の上の試算に「突破」を反映（1ターン目に配置、無抵抗）：到着に3ターン、攻撃は歩兵30回・中戦車10回（首都は耐久12）
+    // 紙の上の試算に「突破」を反映（1ターン目に配置、無抵抗）：到着に3ターン、攻撃は歩兵30回・中戦車10回（首都は耐久12）。中戦車は3マスの制圧ごとに戦果拡張で1回多く攻撃するので、7ターンで済む
     [Theory]
     [InlineData(UnitType.Infantry, 30 + 3)]
-    [InlineData(UnitType.MediumTank, 10 + 3)]
+    [InlineData(UnitType.MediumTank, 7 + 3)]
     public void UnopposedWinTurnMatchesPaper(UnitType t, int expected)
     {
         var g = New();
@@ -387,6 +387,97 @@ public class RulesTests
     }
 
     [Fact]
+    public void OpeningShowsTheLineupButHidesTheOrder()
+    {
+        var orders = new HashSet<string>();
+        for (int seed = 0; seed < 30; seed++)
+        {
+            var g = new Game(new Config(), seed);
+            var rear = g.Lanes.Select(l => l.Cells[l.Front(Nation.Soviet) + 1].Unit!.Type).ToArray();
+            Assert.Equal(Data.OpeningReserve.Order(), rear.Order());
+            orders.Add(string.Join(",", rear));
+            var v = PlayerView.Of(g, Nation.Germany);
+            Assert.All(v.Lanes, l => Assert.Equal(UnitType.Infantry, l.Cells[l.EnemyFront].Unit!.Type));
+            Assert.All(v.Lanes, l => Assert.Null(l.Cells[l.EnemyFront + 1].Unit!.Type));
+            Assert.Equal(new SpendReport(0, Data.OpeningReserve.Sum(Data.Cost), 3), Assert.Single(v.EnemyReports));
+            Assert.Equal(45, v.Manpower);
+        }
+        Assert.Equal(6, orders.Count);
+    }
+
+    [Theory]
+    [InlineData(UnitType.MediumTank, 3)] // 次のマスへ進んで、もう一度攻撃する
+    [InlineData(UnitType.HeavyTank, 6)]
+    public void OnlyMediumTanksExploitABreakthroughOnce(UnitType t, int nextDurability)
+    {
+        var g = New();
+        Put(g, 0, 3, t);
+        g.Lanes[0].Cells[4].Durability = 3;
+        End(g, 2);
+        Assert.Equal(5, g.Lanes[0].Border);
+        Assert.Equal(nextDurability, g.Lanes[0].Cells[5].Durability);
+
+        g = New(); // 続けて制圧しても、戦果拡張は1回だけ
+        Put(g, 0, 3, UnitType.MediumTank);
+        g.Lanes[0].Cells[4].Durability = g.Lanes[0].Cells[5].Durability = g.Lanes[0].Cells[6].Durability = 3;
+        End(g, 2);
+        Assert.Equal(6, g.Lanes[0].Border);
+    }
+
+    [Fact]
+    public void ArtilleryClearsTheAntiTankGunBeforeTheTankAttacks()
+    {
+        var g = New();
+        Put(g, 0, 3, UnitType.HeavyTank); Put(g, 0, 2, UnitType.Artillery); Put(g, 0, 4, UnitType.AntiTank);
+        Give(g, Card.Offensive);
+        g.Apply(new PlayCard(Card.Offensive, 0)); // 敵の手番を挟むと、対戦車砲が先に撃ってしまう
+        Assert.Equal(6, g.Lanes[0].Cells[3].Unit!.Hp);
+        Assert.Null(g.Lanes[0].Cells[4].Unit);
+        Assert.Equal(3, g.Lanes[0].Cells[4].Durability);
+    }
+
+    static Game Trumps() { var g = New(); g.Config.TrumpFrom = 1; return g; }
+
+    [Fact]
+    public void BlitzMovesTheChosenLaneTwiceOncePerGame()
+    {
+        var g = Trumps();
+        Put(g, 0, 3, UnitType.HeavyTank); Put(g, 1, 3, UnitType.HeavyTank);
+        Assert.NotNull(g.WhyNot(new Trump(2))); // 前線に部隊がいない
+        g.Apply(new Trump(0));
+        Assert.Equal((5, 6), (g.Lanes[0].Border, g.Lanes[1].Cells[4].Durability)); // 3ダメージ×2で制圧。ほかの戦線は動かない
+        Assert.Equal("切り札は1試合に1回です", g.WhyNot(new Trump(1)));
+        Assert.False(PlayerView.Of(g, Nation.Soviet).EnemyTrumpLeft);
+    }
+
+    [Fact]
+    public void WinterStopsOnlyTheNextGermanAutomaticMove()
+    {
+        var g = Trumps();
+        Put(g, 0, 3, UnitType.HeavyTank);
+        End(g);
+        g.Apply(new Trump());
+        End(g);
+        Assert.Equal(6, g.Lanes[0].Cells[4].Durability);
+        Give(g, Card.Offensive);
+        g.Apply(new PlayCard(Card.Offensive, 0)); // 攻勢は動く
+        Assert.Equal(3, g.Lanes[0].Cells[4].Durability);
+        End(g, 2);
+        Assert.Equal(5, g.Lanes[0].Border); // その次からは元どおり
+    }
+
+    [Fact]
+    public void TrumpsWaitForTheirTurn()
+    {
+        var g = New();
+        Put(g, 0, 3, UnitType.Infantry); Put(g, 0, 4, UnitType.Infantry, trench: true);
+        Assert.Equal("切り札は10ターン目からです", g.WhyNot(new Trump(0)));
+        Assert.False(PlayerView.Of(g, Nation.Germany).TrumpReady);
+        while (g.Turn < g.Config.TrumpFrom) End(g);
+        Assert.True(PlayerView.Of(g, Nation.Germany).TrumpReady);
+    }
+
+    [Fact]
     public void FightersStopUnescortedBomberAndBothAreSpent()
     {
         var g = New();
@@ -436,7 +527,7 @@ public class RulesTests
     {
         foreach (var (dur, border) in new[] { (1, 5), (6, 4) })
         {
-            var g = new Game(new Config { Reserve = 0 }, 1);
+            var g = new Game(new Config { Reserve = 0, Opening = false }, 1);
             Put(g, 0, 3, UnitType.MediumTank); Put(g, 0, 4, UnitType.Infantry);
             foreach (var c in g.Lanes[0].Cells) c.Trench = false;
             g.Lanes[0].Cells[4].Durability = dur;

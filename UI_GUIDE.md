@@ -45,6 +45,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 | `Relieve(lane)` | 前線とすぐ後ろの部隊を入れ替える |
 | `FuelPush(lane)` | 燃料投入。その戦線をもう一度動かす |
 | `Plan(main)` | 作戦。主攻の戦線（-1 はなし）を伏せて選ぶ。`View.CanPlan` のときだけ使える。囮を作ってから選ぶと、その囮も気配を出す |
+| `Trump(lane)` | 切り札。1試合に1回。`View.TrumpReady` のときだけ使える。ソ連の冬将軍では `lane` を使わない |
 | `Guard(lane)` | 敵の作戦への予備を伏せて選ぶ。`View.CanGuard` のときだけ使える |
 | `EndTurn()` | 手番を終える |
 
@@ -61,12 +62,14 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 - 自分の部隊で `Unit.Revealed` が true なら、相手にも正体が見えています。印を付けると役立ちます。
 - 敵の気配は `View.EnemySigns`、敵に見えている自分の気配は `View.MySigns` です（どちらも戦線ごと）。気配は主攻か囮のどちらかで、区別できないことがこのゲームの山場なので、目立たせてください。
 - 自分が伏せた主攻と予備は `View.MyMain` と `View.MyGuard`、次の作戦ターンは `View.NextPlanTurn` です。敵の主攻は見えません（`EnemyMain` は検証用で、常に -1）。作戦や予備を選ばずにターンを終えようとしたら、注意を出すと親切です。
+- 切り札は、自分の分が `View.TrumpLeft`（残っているか）と `View.TrumpFrom`（使えるようになるターン）、敵の分が `View.EnemyTrumpLeft` です。残っている間は警戒が必要なので、両国とも常に見せてください。
+- `Unit.BornTurn` が0の部隊は、開戦配備です。顔ぶれは `Data.OpeningReserve` で公開なので、1体の正体がわかれば残りを絞り込めます。
 - `Landing` は新しい部隊が届くマス、`RailLanding` は鉄道輸送のときに届くマスです（-1 なら空きなし）。
 - 敵の航空機は、空域だけが見えます。機種は null、戦線は -1 です。
 
 ## 推理のための情報
 このゲームの核は、伏せカードの推理です。次の情報は、いつでも見られるようにしてください。
-- `View.EnemyReports`: 敵がターンごとに使った、地上部隊の合計額と数（上乗せも含む）
+- `View.EnemyReports`: 敵がターンごとに使った、地上部隊の合計額と数（上乗せも含む）。ターン0は開戦配備
 - `View.EnemyPurchases`: 敵が市場で得た札
 - 伏せカードの `BornTurn` を同じターンの `EnemyReports` と並べて見せると、「このカードは5〜8コインの何か」と考えられます。ただし上乗せがあるため、実際の価格はそれより安いこともあります。
 
@@ -78,6 +81,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 ## 名称
 - `Names.Of(unit, side)`: 国ごとの部隊名（中戦車なら、ドイツは「IV号戦車」、ソ連は「T-34」）
 - `Names.Kind(unit)`: 国によらない分類名（「中戦車」）。相性がわかるよう、部隊名と一緒に出してください。
+- `Names.Trump(side)`、`Names.DescribeTrump(side)`: 切り札の名前と説明文
 - `Names.Of(card)`、`Names.Describe(card)`、`Names.Describe(unit)`: 名前と説明文
 
 ## 保存

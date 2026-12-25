@@ -34,6 +34,11 @@ public sealed class Config
     public bool LastingDecoys = true;   // 囮が前線の手前で止まり、敵に暴かれると1枚引ける。本物の部隊にも上乗せできる
     public int PlanInterval = 3;        // 作戦：このターン数ごとに、主攻の戦線を伏せて選ぶ（0なら無効）
     public bool Feints = true;          // 気配：主攻と囮の戦線だけが、相手に同じ気配を見せる（false なら全戦線に気配が出て、手がかりにならない）
+    public bool Opening = true;         // 開戦配備：前線に歩兵、すぐ後ろに Data.OpeningReserve を1体ずつ、並びを伏せて置く
+    public bool Exploit = true;         // 戦果拡張：前線の中戦車が攻撃でマスを制圧すると、その戦線がもう一度動く
+    public bool Barrage = true;         // 準備砲撃：砲兵が前線の部隊より先に撃つ
+    public bool Trumps = true;          // 切り札：国ごとに違う、1試合に1回の行動
+    public int TrumpFrom = 10;          // 切り札を使えるようになるターン
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため
     public bool[] SeesPlans = new bool[2];      // 検証専用：敵の作戦が見える
 }
@@ -52,6 +57,10 @@ public static class Data
     public const int RequisitionCoins = 4;
     public const int LureDraw = 2;       // 敵の予備が囮に引っかかったとき、囮を出した側が引く枚数
     public const int AmbushDamage = 3;   // 主攻を予備に読まれたとき、先頭の部隊が受けるダメージ
+
+    public const int BlitzMoves = 2;     // 電撃戦で、選んだ戦線が動く回数
+    /// <summary>開戦時に各戦線へ1体ずつ伏せる部隊。顔ぶれは公開で、どの戦線にどれがいるかだけが見えない。</summary>
+    public static readonly UnitType[] OpeningReserve = [UnitType.Engineer, UnitType.AntiTank, UnitType.MediumTank];
 
     public static int CoinValue(Card c) => c switch { Card.Coin1 => 1, Card.Truck => 2, Card.Factory => 3, Card.HeavyIndustry => 4, _ => 0 };
     /// <summary>何も生まない札。どれもプレイすれば破棄できる。</summary>
@@ -193,6 +202,7 @@ public enum EventKind
     AttackSign,     // Lane。主攻か囮の気配が見えた。Side は気配を出した側
     MainAttack,     // Lane。主攻が読まれずに成功した。Side は攻めた側
     MainAttackRead, // Lane。主攻が敵の予備に読まれた。Side は読んだ側
+    TrumpPlayed,    // Lane（電撃戦のみ）。Side は切り札を使った側
     GameWon,        // Side
 }
 
@@ -201,7 +211,7 @@ public sealed record GameEvent(int Turn, Nation Side, EventKind Kind, int Lane =
 
 [JsonDerivedType(typeof(PlayCard), "play"), JsonDerivedType(typeof(BuyCard), "buy"), JsonDerivedType(typeof(Produce), "produce")]
 [JsonDerivedType(typeof(ProducePlane), "plane"), JsonDerivedType(typeof(MovePlane), "moveplane"), JsonDerivedType(typeof(DigTrench), "trench")]
-[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(EndTurn), "end")]
+[JsonDerivedType(typeof(Transfer), "transfer"), JsonDerivedType(typeof(Relieve), "relieve"), JsonDerivedType(typeof(FuelPush), "fuel"), JsonDerivedType(typeof(Plan), "plan"), JsonDerivedType(typeof(Guard), "guard"), JsonDerivedType(typeof(Trump), "trump"), JsonDerivedType(typeof(EndTurn), "end")]
 public abstract record GameAction;
 public sealed record PlayCard(Card Card, int Lane = 0, Card? Trash = null, Card? Gain = null) : GameAction;
 public sealed record BuyCard(Card Card) : GameAction;
@@ -219,4 +229,6 @@ public sealed record FuelPush(int Lane) : GameAction;
 public sealed record Plan(int Main) : GameAction;
 /// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。</summary>
 public sealed record Guard(int Lane) : GameAction;
+/// <summary>切り札。1試合に1回、無料。ドイツの電撃戦は Lane の戦線を続けて動かす。ソ連の冬将軍は、敵の次の手番の自動の戦線を止める（Lane は使わない）。</summary>
+public sealed record Trump(int Lane = 0) : GameAction;
 public sealed record EndTurn : GameAction;

@@ -15,6 +15,7 @@ public sealed class PlayerState
     public bool LastLevy;
     public int Main = -1, Guard = -1; // 伏せた主攻と予備（-1 はなし）
     public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
+    public bool TrumpUsed, Frozen;    // 切り札を使った、冬将軍で次の自動の戦線が止まる
     public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
     public bool CanRecruit => Manpower > 0 || !LastLevy;
     public int Coins => (int)(Hand.Sum(Data.CoinValue) * IncomeScale) + Bonus - Spent;
@@ -72,8 +73,26 @@ public sealed class Game
             Shuffle(p.Draw);
             DrawHand(p);
         }
+        if (config.Opening) Deploy();
         Current = config.First;
         Emit(Current, EventKind.TurnStarted);
+    }
+
+    /// <summary>開戦配備。顔ぶれは両国とも同じで、後続の並びだけが相手に見えない。</summary>
+    void Deploy()
+    {
+        foreach (var s in new[] { Nation.Germany, Nation.Soviet })
+        {
+            List<UnitType> rear = [.. Data.OpeningReserve];
+            Shuffle(rear);
+            for (int i = 0; i < Lanes.Length; i++)
+            {
+                int front = Lanes[i].Front(s);
+                Lanes[i].Cells[front].Unit = new Unit(UnitType.Infantry, 0) { Revealed = true };
+                Lanes[i].Cells[front - Lane.Dir(s)].Unit = new Unit(rear[i], 0);
+            }
+            Players[(int)s].Reports.Add(new SpendReport(0, rear.Sum(Data.Cost), rear.Count));
+        }
     }
 
     void Emit(Nation s, EventKind k, int lane = -1, int cell = -1, UnitType? unit = null, Card? card = null, Zone? zone = null, int amount = 0) =>
@@ -134,6 +153,7 @@ public sealed class Game
             case Transfer a: DoTransfer(p, a); break;
             case Plan a: DoPlan(p, a); break;
             case Guard a: DoGuard(p, a); break;
+            case Trump a: DoTrump(p, a); break;
             case EndTurn: DoEndTurn(p); break;
             default: throw new IllegalActionException("不明な行動です");
         }
@@ -314,6 +334,24 @@ public sealed class Game
         p.Guard = a.Lane;
     }
 
+    void DoTrump(PlayerState p, Trump a)
+    {
+        Need(Config.Trumps, "切り札は無効です");
+        Need(!p.TrumpUsed, "切り札は1試合に1回です");
+        Need(Turn >= Config.TrumpFrom, $"切り札は{Config.TrumpFrom}ターン目からです");
+        if (Current == Nation.Soviet)
+        {
+            p.TrumpUsed = Players[(int)Nation.Germany].Frozen = true;
+            Emit(Current, EventKind.TrumpPlayed);
+            return;
+        }
+        Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
+        Need(Lanes[a.Lane].Cells[Lanes[a.Lane].Front(Current)].Unit != null, "前線に部隊がいません");
+        p.TrumpUsed = true;
+        Emit(Current, EventKind.TrumpPlayed, a.Lane);
+        for (int i = 0; i < Data.BlitzMoves && Winner == null; i++) ResolveLane(Current, a.Lane);
+    }
+
     /// <summary>その戦線で、最も前線に近い自分の囮がいるマス。</summary>
     Cell? DecoyCell(Nation s, int li)
     {
@@ -360,7 +398,9 @@ public sealed class Game
     {
         Players[(int)s].Bonus = Config.MobilizationCoins * Lanes.Sum(l => l.Owned(s) == 1 ? 2 : l.Owned(s) == 2 ? 1 : 0);
         if (Config.Air) AirPhase(s);
-        for (int li = 0; li < Lanes.Length && Winner == null; li++) ResolveLane(s, li);
+        var p = Players[(int)s];
+        if (!p.Frozen) for (int li = 0; li < Lanes.Length && Winner == null; li++) ResolveLane(s, li);
+        p.Frozen = false; // 冬将軍が止めるのは、この自動の戦線だけ。主攻、攻勢、燃料投入は動く
         if (Winner == null) MainAttack(s);
     }
 
@@ -401,28 +441,30 @@ public sealed class Game
         Emit(Other(s), EventKind.UnitKilled, main, front, lead.Type);
     }
 
-    void ResolveLane(Nation s, int li)
+    void ResolveLane(Nation s, int li, bool exploiting = false)
     {
         Capture(s, li);
         if (Winner != null) return;
         Advance(s, Lanes[li], Config.LastingDecoys);
         RevealFronts();
         Fight(s, li);
-        Capture(s, li); // 突破
+        bool spearhead = Config.Exploit && !exploiting && Lanes[li].Cells[Lanes[li].Front(s)].Unit?.Type == UnitType.MediumTank;
+        if (Capture(s, li) && spearhead && Winner == null) { ResolveLane(s, li, true); return; } // 突破した中戦車の戦果拡張。1回だけ続く
         if (Winner == null) RevealFronts();
     }
 
-    void Capture(Nation s, int li)
+    bool Capture(Nation s, int li)
     {
         var lane = Lanes[li];
         var target = lane.Cells[lane.Front(Other(s))];
-        if (lane.Cells[lane.Front(s)].Unit == null || target.Unit != null || target.Durability > 0) return;
+        if (lane.Cells[lane.Front(s)].Unit == null || target.Unit != null || target.Durability > 0) return false;
         target.Durability = MaxDurability(lane, target);
         target.Trench = false;
         lane.Border += Lane.Dir(s);
         Captured?.Invoke(s, li);
         Emit(s, EventKind.CellCaptured, li, Array.IndexOf(lane.Cells, target));
         if (lane.Owned(Other(s)) == 0) { Winner = s; Emit(s, EventKind.GameWon); }
+        return true;
     }
 
     /// <summary>
@@ -502,12 +544,13 @@ public sealed class Game
     {
         var lane = Lanes[li];
         int front = lane.Front(s), second = front - Lane.Dir(s);
-        if (lane.Cells[front].Unit is { } me) Strike(s, lane, me);
+        if (!Config.Barrage && lane.Cells[front].Unit is { } early) Strike(s, lane, early);
         if (lane.Owns(s, second) && lane.Cells[second].Unit is { Type: UnitType.Artillery } gun)
         {
             gun.Revealed = true; // 撃つと正体がばれる
             Strike(s, lane, gun);
         }
+        if (Config.Barrage && lane.Cells[front].Unit is { } me) Strike(s, lane, me);
     }
 
     void Strike(Nation s, Lane lane, Unit me)
@@ -592,7 +635,7 @@ public sealed class Game
         }
     }
 
-    void Shuffle(List<Card> xs)
+    void Shuffle<T>(List<T> xs)
     {
         for (int i = xs.Count - 1; i > 0; i--) { int j = _rng.Next(i + 1); (xs[i], xs[j]) = (xs[j], xs[i]); }
     }

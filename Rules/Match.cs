@@ -83,6 +83,8 @@ public sealed class Match
             for (int m = -1; m < Data.Lanes; m++) all.Add(new Plan(m));
         if (v.CanGuard)
             for (int m = 0; m < Data.Lanes; m++) all.Add(new Guard(m));
+        if (v.TrumpReady)
+            for (int i = 0; i < (v.Me == Nation.Germany ? Data.Lanes : 1); i++) all.Add(new Trump(i));
         all.Add(new EndTurn());
         var why = Game.WhyNot(all);
         return all.Where((_, i) => why[i] == null).ToList();
@@ -92,12 +94,12 @@ public sealed class Match
     static readonly JsonSerializerOptions Json = new() { IncludeFields = true };
 
     /// <summary>保存データには両者の全情報が入る。相手に渡さないこと。</summary>
-    public string Save() => JsonSerializer.Serialize(new Saved(1, Human, Game.Seed, Game.Config, Game.History), Json);
+    public string Save() => JsonSerializer.Serialize(new Saved(2, Human, Game.Seed, Game.Config, Game.History), Json);
 
     public static Match Load(string json, Brain? brain = null)
     {
         var s = JsonSerializer.Deserialize<Saved>(json, Json) ?? throw new FormatException("保存データを読めません");
-        if (s.Version != 1) throw new FormatException("保存データの版が違います");
+        if (s.Version != 2) throw new FormatException("保存データの版が違います");
         var g = new Game(s.Config, s.Seed);
         foreach (var a in s.History) g.Apply(a);
         return new Match(g, s.Human, brain);

@@ -40,6 +40,10 @@ public sealed class PlayerView
     public required bool LastingDecoys { get; init; }
     public required bool CanPlan { get; init; }    // いま作戦を選べる
     public required int NextPlanTurn { get; init; } // 次（いまを含む）の作戦ターン。無効なら 0
+    public required bool TrumpReady { get; init; }      // 自分の切り札をいま使える
+    public required bool TrumpLeft { get; init; }       // 自分の切り札が残っている（まだ使えないターンも含む）
+    public required int TrumpFrom { get; init; }        // 切り札を使えるようになるターン
+    public required bool EnemyTrumpLeft { get; init; } // 敵の切り札が残っている（公開）
     public required bool CanGuard { get; init; }   // 敵の作戦が結果待ちで、まだ予備を選んでいない
     public required bool Feints { get; init; }
     public required bool[] MySigns { get; init; }    // 敵に見えている、自分の気配（戦線ごと）
@@ -69,6 +73,7 @@ public sealed class PlayerView
             NextPlanTurn = g.Config.PlanInterval > 0 ? (g.Turn + g.Config.PlanInterval - 1) / g.Config.PlanInterval * g.Config.PlanInterval : 0,
             CanGuard = g.Players[(int)foe].Pending && p.Guard < 0, Feints = g.Config.Feints,
             MySigns = [.. p.Signs], EnemySigns = [.. g.Players[(int)foe].Signs],
+            TrumpReady = g.Config.Trumps && !p.TrumpUsed && g.Turn >= g.Config.TrumpFrom, TrumpLeft = g.Config.Trumps && !p.TrumpUsed, TrumpFrom = g.Config.TrumpFrom, EnemyTrumpLeft = g.Config.Trumps && !g.Players[(int)foe].TrumpUsed,
             MyMain = p.Main, MyGuard = p.Guard,
             EnemyMain = g.Config.SeesPlans[(int)me] ? g.Players[(int)foe].Main : -1,
             Lanes = g.Lanes.Select(l => new LaneView(

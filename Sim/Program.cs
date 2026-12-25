@@ -4,20 +4,20 @@ using FogFront.Rules;
 // 使い方は README.md を参照
 string mode = args.ElementAtOrDefault(0) ?? "report";
 // 比較用：nodecoy は囮を、noplan は作戦を、nofeint は気配を、旧ルールに戻す
-Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint") };
+Config Fresh() => new() { LastingDecoys = !args.Contains("nodecoy"), PlanInterval = args.Contains("noplan") ? 0 : new Config().PlanInterval, Feints = !args.Contains("nofeint"), Opening = !args.Contains("noopen"), Exploit = !args.Contains("noexploit"), Barrage = !args.Contains("nobarrage"), Trumps = !args.Contains("notrump") };
 
 static Result Play(Brain a, Brain b, int seed, Config c)
 {
     var g = new Game(c, seed);
     Npc[] npc = [new(a, seed * 7 + 1), new(b, seed * 7 + 2)];
-    Nation? first = null; int caps = 0;
+    Nation? first = null; int caps = 0, firstTurn = 0;
     var made = new Dictionary<string, int>();
     void Count(string k) => made[k] = made.GetValueOrDefault(k) + 1;
     // 首都寸前：どれかの戦線で、残りが首都の1マスだけになった
     Nation? brink = null; int brinkTurn = 0; bool two = false;
     g.Captured += (s, li) =>
     {
-        caps++; first ??= s;
+        caps++; first ??= s; if (firstTurn == 0) firstTurn = g.Turn;
         var foe = Game.Other(s);
         if (g.Lanes[li].Owned(foe) == 1 && brink == null) { brink = foe; brinkTurn = g.Turn; }
         if (brink == foe && g.Lanes.Count(l => l.Owned(foe) <= 1) >= 2) two = true;
@@ -34,13 +34,14 @@ static Result Play(Brain a, Brain b, int seed, Config c)
         if (act is Produce { Overpay: > 0, Type: not UnitType.Decoy }) Count("*本物に上乗せ");
         if (act is PlayCard { Card: Card.Offensive }) Count("*攻勢");
         if (act is Relieve) Count("*交代");
+        if (act is Trump) Count("*" + Names.Trump(g.Current));
         if (act is Transfer) Count("*転進");
         if (act is Plan { Main: < 0 }) Count("*主攻なし");
         g.Apply(act);
     }
     foreach (var e in g.Log)
         if (e.Kind is EventKind.MainAttack or EventKind.MainAttackRead or EventKind.DecoyExposed) Count("*" + e.Kind switch { EventKind.MainAttack => "主攻成功", EventKind.MainAttackRead => "主攻を読まれた", _ => e.Amount == Data.LureDraw ? "囮が予備を誘った" : e.Amount > 0 ? "囮が暴かれた" : "囮が空振り" });
-    return new(g.Winner, g.Turn, first, caps, made, brink, brinkTurn, two);
+    return new(g.Winner, g.Turn, first, caps, made, brink, brinkTurn, two, firstTurn);
 }
 
 // a の勝率。先攻と国を入れ替えて公平にする。膠着は0.5勝
@@ -206,12 +207,13 @@ foreach (var f in new[] { Nation.Germany, Nation.Soviet })
 {
     var r = ParallelEnumerable.Range(0, n).Select(i => { var c = Fresh(); c.First = f; return Play(w, w, i, c); }).ToArray();
     var t = r.Where(x => x.Winner != null).Select(x => x.Turn).Order().ToArray();
-    Console.WriteLine($"先攻{(f == Nation.Germany ? "独" : "ソ")}: 独 {Pct(r.Average(x => x.Winner == Nation.Germany ? 1.0 : 0))} ソ {Pct(r.Average(x => x.Winner == Nation.Soviet ? 1.0 : 0))} 膠着 {Pct(r.Average(x => x.Winner == null ? 1.0 : 0))} ターン(10/50/90%) {t[t.Length / 10]}/{t[t.Length / 2]}/{t[t.Length * 9 / 10]} 制圧 {r.Average(x => x.Caps):F0}回 先に制圧した側の勝率 {Pct(r.Where(x => x.Winner != null).Average(x => x.First == x.Winner ? 1.0 : 0))}");
+    Console.WriteLine($"先攻{(f == Nation.Germany ? "独" : "ソ")}: 独 {Pct(r.Average(x => x.Winner == Nation.Germany ? 1.0 : 0))} ソ {Pct(r.Average(x => x.Winner == Nation.Soviet ? 1.0 : 0))} 膠着 {Pct(r.Average(x => x.Winner == null ? 1.0 : 0))} ターン(10/50/90%) {t[t.Length / 10]}/{t[t.Length / 2]}/{t[t.Length * 9 / 10]} 最初の制圧(中央値) T{r.Select(x => x.FirstTurn).Order().ElementAt(n / 2)} 制圧 {r.Average(x => x.Caps):F0}回 先に制圧した側の勝率 {Pct(r.Where(x => x.Winner != null).Average(x => x.First == x.Winner ? 1.0 : 0))}");
     var bk = r.Where(x => x.Brink != null && x.Winner != null).ToArray();
     string Back(IEnumerable<Result> xs) { var a = xs.ToArray(); return a.Length == 0 ? "-" : $"{Pct(a.Average(x => x.Winner == x.Brink ? 1.0 : 0))}（{a.Length}戦）"; }
     if (bk.Length > 0) Console.WriteLine($"  首都寸前からの逆転率 {Back(bk)} / 1戦線だけ {Back(bk.Where(x => !x.BrinkTwo))} / 2戦線以上 {Back(bk.Where(x => x.BrinkTwo))} / 寸前から決着まで中央値 {bk.Select(x => x.Turn - x.BrinkTurn).Order().ElementAt(bk.Length / 2)}ターン");
     if (f == Nation.Germany) Console.WriteLine("  1戦あたり " + string.Join(" ", r.SelectMany(x => x.Made).GroupBy(x => x.Key).OrderByDescending(x => x.Sum(y => y.Value)).Select(x => $"{x.Key}:{x.Sum(y => y.Value) / (double)n:F1}")));
 }
+if (args.Contains("brief")) return;
 void V(string name, Action<Brain> change, bool see = false, bool plans = false)
 {
     var b = w.Clone(); change(b);
@@ -228,6 +230,7 @@ V("作戦を揺らさない", b => b.G[(int)Brain.P.MainNoise] = b.G[(int)Brain.
 V("推理を禁止", b => b.NoDeduction = true);
 V("敵編成を無視", b => b.IgnoreEnemy = true);
 V("燃料投入禁止", b => b.NoFuel = true);
+V("切り札禁止", b => b.NoTrump = true);
 V("塹壕禁止", b => b.NoTrench = true);
 V("交代禁止", b => b.NoRelieve = true);
 V("転進禁止", b => b.NoTransfer = true);
@@ -244,4 +247,4 @@ foreach (var (u, k) in Brain.Units.Select((u, k) => (u, k))) V($"{u}を多用", 
 V("毎ターン軍事優先", b => { b.G[0] = 0; b.G[1] = 0; });
 V("経済一辺倒", b => { b.G[0] = 25; b.G[1] = 0.9; b.G[2] = 1000; });
 
-record Result(Nation? Winner, int Turn, Nation? First, int Caps, Dictionary<string, int> Made, Nation? Brink, int BrinkTurn, bool BrinkTwo);
+record Result(Nation? Winner, int Turn, Nation? First, int Caps, Dictionary<string, int> Made, Nation? Brink, int BrinkTurn, bool BrinkTwo, int FirstTurn);

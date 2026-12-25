@@ -10,12 +10,12 @@ public sealed class Brain
     public double[][] Unit;
     public double[] CardBase, CardDup;
     public double[] G;
-    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount }
+    public enum P { EcoUntil, EcoShare, Alarm, Danger, Push, Fighter0, FighterGap, Bomber0, BomberGap, RaidHome, Decoy, TrenchBias, Land, FuelFirst, FuelRest, BombValue, MainNoise, GuardNoise, PlanRear, Doubt, Pad, DecoyPay, FeintCount, BlitzAt, WinterAt }
     public double this[P p] => G[(int)p];
     public HashSet<UnitType> BanUnits = []; public HashSet<Card> BanCards = []; public HashSet<PlaneType> BanPlanes = [];
     public bool IgnoreEnemy;   // 検証用：敵の編成を見ずに部隊を選ぶ
     public bool NoDeduction; // 検証用：支出額からの推理をしない
-    public bool NoFuel, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan;
+    public bool NoFuel, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan, NoTrump;
     public bool OnlyFeints;  // 検証用：主攻を出さず、囮の気配だけを見せる
 
     public Brain()
@@ -31,14 +31,14 @@ public sealed class Brain
         ];
         CardBase = Cards.Select(c => c switch { Card.HeavyIndustry => 9.0, Card.Factory => 6, Card.Truck => 3, Card.Reorganize => 3.5, Card.Mobilize => 3.5, Card.LaborDraft or Card.PlannedEconomy or Card.TotalWar or Card.Offensive => 4, _ => 2.0 }).ToArray();
         CardDup = Cards.Select(c => Data.CoinValue(c) > 0 ? 0.3 : 2.5).ToArray();
-        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1];
+        G = [5, 0.5, 6, 3, 2, 0, 1, 0, 0.5, 0, 0.5, 1, 1, 6, 2, 0.5, 1, 1, 0.1, 0.1, 0, 1, 1, 6, 3];
     }
     Brain(Brain o)
     {
         Unit = o.Unit.Select(r => (double[])r.Clone()).ToArray();
         CardBase = (double[])o.CardBase.Clone(); CardDup = (double[])o.CardDup.Clone(); G = (double[])o.G.Clone();
         BanUnits = [.. o.BanUnits]; BanCards = [.. o.BanCards]; BanPlanes = [.. o.BanPlanes];
-        (NoDeduction, NoFuel, IgnoreEnemy, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan, OnlyFeints) = (o.NoDeduction, o.NoFuel, o.IgnoreEnemy, o.NoTrench, o.NoRelieve, o.NoTransfer, o.NoReassign, o.NoPlan, o.OnlyFeints);
+        (NoDeduction, NoFuel, IgnoreEnemy, NoTrench, NoRelieve, NoTransfer, NoReassign, NoPlan, NoTrump, OnlyFeints) = (o.NoDeduction, o.NoFuel, o.IgnoreEnemy, o.NoTrench, o.NoRelieve, o.NoTransfer, o.NoReassign, o.NoPlan, o.NoTrump, o.OnlyFeints);
     }
     public Brain Clone() => new(this);
     IEnumerable<double[]> Rows => Unit.Append(CardBase).Append(CardDup).Append(G);
@@ -100,7 +100,7 @@ public sealed class Npc(Brain w, int seed)
         }
         return Play(v, need) ?? Defend(v) ?? Feint(v) ?? Swap(v) ?? Shift(v, need) ?? Reassign(v)
             ?? (_ecoFirst ? Invest(v) ?? Military(v, need) : Military(v, need) ?? Invest(v))
-            ?? Fuel(v, w[Brain.P.FuelRest]) ?? Bluff(v, need) ?? Plot(v) ?? new EndTurn();
+            ?? UseTrump(v) ?? Fuel(v, w[Brain.P.FuelRest]) ?? Bluff(v, need) ?? Plot(v) ?? new EndTurn();
     }
 
     static double Gumbel(Random r) => -Math.Log(-Math.Log(Math.Clamp(r.NextDouble(), 1e-9, 1 - 1e-9)));
@@ -178,6 +178,22 @@ public sealed class Npc(Brain w, int seed)
         if (w.NoFuel || v.FuelCost <= 0 || v.Coins < v.FuelCost) return null;
         var (s, i) = Strike(v, true);
         return i >= 0 && s > threshold ? new FuelPush(i) : null;
+    }
+    /// <summary>電撃戦は攻めやすい戦線があるとき、冬将軍は首都が危ないときに使う。</summary>
+    GameAction? UseTrump(PlayerView v)
+    {
+        if (!v.TrumpReady || w.NoTrump) return null;
+        if (v.Me == Nation.Germany) return Strike(v) is var (s, i) && i >= 0 && s > w[Brain.P.BlitzAt] ? new Trump(i) : null;
+        return v.Lanes.Max(Threat) > w[Brain.P.WinterAt] ? new Trump() : null;
+    }
+
+    /// <summary>敵の次の攻撃で失うものの大きさ。首都が近いほど、また前線が薄いほど大きい。</summary>
+    static double Threat(LaneView l)
+    {
+        if (l.Cells[l.EnemyFront].Unit?.Type is not { } foe) return 0;
+        var c = l.Cells[l.MyFront];
+        double left = c.Durability + (c.Unit?.Hp ?? 0);
+        return 4 - l.MyOwned + Math.Min(1, Data.Attack(foe, c.Unit?.Type) / Math.Max(1, left));
     }
     static int Hidden(PlayerView v) => Enumerable.Range(0, Data.Lanes).MaxBy(i => v.Lanes[i].Cells.Count(c => !c.Mine && c.Unit is { Type: null }));
     static int ArgMax(double[] xs) => Array.IndexOf(xs, xs.Max());

@@ -22,6 +22,10 @@ public static class Names
         UnitType.Infantry => "歩兵", UnitType.Engineer => "工兵", UnitType.AntiTank => "対戦車砲", UnitType.Artillery => "砲兵",
         UnitType.MediumTank => "中戦車", UnitType.HeavyTank => "重戦車", _ => "囮"
     };
+    public static string Trump(Nation s) => s == Nation.Germany ? "電撃戦" : "冬将軍";
+    public static string DescribeTrump(Nation s) => s == Nation.Germany
+        ? $"選んだ1本の戦線を、その場で{Data.BlitzMoves}回続けて動かす"
+        : "ドイツの次の手番の開始時に、戦線が自動では動かない（主攻、攻勢、燃料投入は動く）";
     public static string Of(PlaneType p, Nation s) => (p, s) switch
     {
         (PlaneType.Fighter, Nation.Germany) => "Bf109", (PlaneType.Fighter, _) => "Yak-9",
@@ -58,8 +62,8 @@ public static class Names
         UnitType.Infantry => "安い前衛。塹壕の歩兵・工兵には効かない",
         UnitType.Engineer => "塹壕を無視し、マスを大きく削る",
         UnitType.AntiTank => "守り専用。戦車に攻撃されると先に撃つ",
-        UnitType.Artillery => "前線のすぐ後ろから撃つ。撃つと公開される",
-        UnitType.MediumTank => "戦車以外の味方を追い越す",
+        UnitType.Artillery => "前線のすぐ後ろから、前線の部隊より先に撃つ。撃つと公開される",
+        UnitType.MediumTank => "戦車以外の味方を追い越す。攻撃でマスを制圧すると、その戦線がもう一度動く",
         UnitType.HeavyTank => "戦車以外の味方を追い越す。頑丈",
         _ => $"主攻と同じ気配を出し、敵の予備を誘う。結果が出ると消え、予備を誘い出していれば{Data.LureDraw}枚引ける"
     };
