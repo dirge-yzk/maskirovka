@@ -451,6 +451,23 @@ public class RulesTests
     }
 
     [Fact]
+    public void BlitzStopsBeforeTheCapital()
+    {
+        var g = Trumps();
+        Put(g, 0, 3, UnitType.MediumTank);
+        g.Lanes[0].Border = 6; // 敵に残るのは首都と、その手前の1マス
+        Put(g, 0, 5, UnitType.MediumTank);
+        g.Lanes[0].Cells[6].Durability = 3;
+        g.Apply(new Trump(0));
+        Assert.Equal((7, 12), (g.Lanes[0].Border, g.Lanes[0].Cells[7].Durability));
+
+        g = Trumps();
+        g.Lanes[0].Border = 7;
+        Put(g, 0, 6, UnitType.MediumTank);
+        Assert.Equal("敵の首都には電撃戦を仕掛けられません", g.WhyNot(new Trump(0)));
+    }
+
+    [Fact]
     public void WinterStopsOnlyTheNextGermanAutomaticMove()
     {
         var g = Trumps();

@@ -347,9 +347,10 @@ public sealed class Game
         }
         Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
         Need(Lanes[a.Lane].Cells[Lanes[a.Lane].Front(Current)].Unit != null, "前線に部隊がいません");
+        Need(Lanes[a.Lane].Owned(Other(Current)) > 1, "敵の首都には電撃戦を仕掛けられません");
         p.TrumpUsed = true;
         Emit(Current, EventKind.TrumpPlayed, a.Lane);
-        for (int i = 0; i < Data.BlitzMoves && Winner == null; i++) ResolveLane(Current, a.Lane);
+        for (int i = 0; i < Data.BlitzMoves && Lanes[a.Lane].Owned(Other(Current)) > 1; i++) ResolveLane(Current, a.Lane, sparesCapital: true);
     }
 
     /// <summary>その戦線で、最も前線に近い自分の囮がいるマス。</summary>
@@ -441,7 +442,7 @@ public sealed class Game
         Emit(Other(s), EventKind.UnitKilled, main, front, lead.Type);
     }
 
-    void ResolveLane(Nation s, int li, bool exploiting = false)
+    void ResolveLane(Nation s, int li, bool exploiting = false, bool sparesCapital = false)
     {
         Capture(s, li);
         if (Winner != null) return;
@@ -449,7 +450,7 @@ public sealed class Game
         RevealFronts();
         Fight(s, li);
         bool spearhead = Config.Exploit && !exploiting && Lanes[li].Cells[Lanes[li].Front(s)].Unit?.Type == UnitType.MediumTank;
-        if (Capture(s, li) && spearhead && Winner == null) { ResolveLane(s, li, true); return; } // 突破した中戦車の戦果拡張。1回だけ続く
+        if (Capture(s, li) && spearhead && Winner == null && !(sparesCapital && Lanes[li].Owned(Other(s)) == 1)) { ResolveLane(s, li, true, sparesCapital); return; } // 突破した中戦車の戦果拡張。1回だけ続く
         if (Winner == null) RevealFronts();
     }
 

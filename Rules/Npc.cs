@@ -157,13 +157,14 @@ public sealed class Npc(Brain w, int seed)
     }
 
     /// <summary>攻勢に向く戦線。一方的に撃たれる組み合わせは避け、敵の首都に近い戦線を優先する。</summary>
-    static (double s, int i) Strike(PlayerView v, bool fuel = false)
+    static (double s, int i) Strike(PlayerView v, bool fuel = false, bool blitz = false)
     {
         (double s, int i) best = (0, -1);
         for (int i = 0; i < Data.Lanes; i++)
         {
             if (fuel && v.Fueled[i]) continue;
             var l = v.Lanes[i];
+            if (blitz && l.EnemyOwned <= 1) continue; // 電撃戦は首都に届かない
             if (l.Cells[l.MyFront].Unit is not { Type: { } me }) continue;
             var foe = l.Cells[l.EnemyFront].Unit?.Type;
             if (foe == UnitType.AntiTank && Data.IsTank(me)) continue;
@@ -183,7 +184,7 @@ public sealed class Npc(Brain w, int seed)
     GameAction? UseTrump(PlayerView v)
     {
         if (!v.TrumpReady || w.NoTrump) return null;
-        if (v.Me == Nation.Germany) return Strike(v) is var (s, i) && i >= 0 && s > w[Brain.P.BlitzAt] ? new Trump(i) : null;
+        if (v.Me == Nation.Germany) return Strike(v, blitz: true) is var (s, i) && i >= 0 && s > w[Brain.P.BlitzAt] ? new Trump(i) : null;
         return v.Lanes.Max(Threat) > w[Brain.P.WinterAt] ? new Trump() : null;
     }
 
