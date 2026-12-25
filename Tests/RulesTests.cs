@@ -210,7 +210,7 @@ public class RulesTests
     public void ViewHidesRearUnitsAndShowsOnlyTotals()
     {
         var g = New();
-        Give(g, Card.Factory, Card.Factory, Card.Factory);
+        Give(g, Card.HeavyIndustry, Card.HeavyIndustry, Card.HeavyIndustry);
         g.Apply(new Produce(UnitType.MediumTank, 0));
         g.Apply(new Produce(UnitType.AntiTank, 1));
         End(g);
