@@ -79,12 +79,12 @@ public static class Data
     public static int Cost(UnitType u) => u switch
     {
         UnitType.Decoy => 1, UnitType.Infantry => 2, UnitType.Engineer => 3, UnitType.AntiTank => 4,
-        UnitType.Artillery => 4, UnitType.MediumTank => 5, _ => 8
+        UnitType.Artillery => 4, UnitType.MediumTank => 6, _ => 8
     };
     public static int Cost(PlaneType p) => p == PlaneType.Fighter ? 2 : 3;
     public static int MaxHp(UnitType u) => u switch
     {
-        UnitType.Infantry => 3, UnitType.MediumTank => 4, UnitType.HeavyTank => 6, _ => 1
+        UnitType.Infantry => 3, UnitType.MediumTank => 3, UnitType.HeavyTank => 6, _ => 1
     };
     public static bool IsTank(UnitType u) => u is UnitType.MediumTank or UnitType.HeavyTank;
     public static bool IsFoot(UnitType u) => u is UnitType.Infantry or UnitType.Engineer;

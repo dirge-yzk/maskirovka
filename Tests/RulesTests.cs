@@ -217,7 +217,7 @@ public class RulesTests
         var v = PlayerView.Of(g, Nation.Soviet);
         Assert.NotNull(v.Lanes[0].Cells[0].Unit);
         Assert.Null(v.Lanes[0].Cells[0].Unit!.Type);
-        Assert.Equal(new SpendReport(1, 9, 2), v.EnemyReports[0]);
+        Assert.Equal(new SpendReport(1, Data.Cost(UnitType.MediumTank) + Data.Cost(UnitType.AntiTank), 2), v.EnemyReports[0]);
         End(g, 5);
         Assert.Equal(UnitType.MediumTank, PlayerView.Of(g, Nation.Soviet).Lanes[0].Cells[3].Unit!.Type);
     }
@@ -312,13 +312,13 @@ public class RulesTests
     }
 
     [Theory]
-    [InlineData(0, 2, 4)] // 読まれなければ、通常と合わせて2回攻撃する
-    [InlineData(2, 5, 1)] // 読まれたら、攻撃は1回で先頭が3ダメージを受ける
+    [InlineData(0, 2, 6)] // 読まれなければ、通常と合わせて2回攻撃する
+    [InlineData(2, 5, 3)] // 読まれたら、攻撃は1回で先頭が3ダメージを受ける
     public void MainAttackDependsOnTheEnemyGuard(int guard, int durability, int hp)
     {
         var g = New();
         End(g, 4); // 3ターン目
-        Put(g, 2, 3, UnitType.MediumTank);
+        Put(g, 2, 3, UnitType.HeavyTank);
         g.Lanes[2].Cells[4].Durability = 8;
         Assert.Throws<IllegalActionException>(() => g.Apply(new Guard(0))); // 敵の作戦がまだない
         g.Apply(new Plan(2));
@@ -498,11 +498,11 @@ public class RulesTests
     public void FightersStopUnescortedBomberAndBothAreSpent()
     {
         var g = New();
-        Put(g, 1, 4, UnitType.MediumTank);
+        Put(g, 1, 4, UnitType.HeavyTank);
         g.Players[0].Planes.Add(new(PlaneType.Bomber, Zone.Battlefield, 1));
         g.Players[1].Planes.AddRange([new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 1)]);
         End(g, 2);
-        Assert.Equal(4, g.Lanes[1].Cells[4].Unit!.Hp);
+        Assert.Equal(6, g.Lanes[1].Cells[4].Unit!.Hp);
         Assert.Empty(g.Players[0].Planes);
         Assert.Single(g.Players[1].Planes);
     }
@@ -511,11 +511,11 @@ public class RulesTests
     public void EscortedBomberGetsThroughAndRaidsAreOnePerTurn()
     {
         var g = New();
-        Put(g, 1, 4, UnitType.MediumTank);
+        Put(g, 1, 4, UnitType.HeavyTank);
         g.Players[0].Planes.AddRange([new(PlaneType.Bomber, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Bomber, Zone.SovietHome, 0), new(PlaneType.Bomber, Zone.SovietHome, 0)]);
         g.Players[1].Planes.AddRange([new(PlaneType.Fighter, Zone.Battlefield, 1), new(PlaneType.Fighter, Zone.Battlefield, 0)]);
         End(g, 2);
-        Assert.Equal(1, g.Lanes[1].Cells[4].Unit!.Hp);
+        Assert.Equal(3, g.Lanes[1].Cells[4].Unit!.Hp);
         Assert.Equal(1, g.Players[1].AllCards.Count(c => c == Card.RaidDamage));
         Assert.Single(g.Players[0].Planes);
         Assert.Equal(0, Assert.Single(g.Players[1].Planes).Lane); // 別の戦線の戦闘機は関わらない
