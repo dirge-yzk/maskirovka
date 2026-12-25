@@ -185,7 +185,8 @@ public sealed class Npc(Brain w, int seed)
     {
         if (!v.TrumpReady || w.NoTrump) return null;
         if (v.Me == Nation.Germany) return Strike(v, blitz: true) is var (s, i) && i >= 0 && s > w[Brain.P.BlitzAt] ? new Trump(i) : null;
-        return v.Lanes.Max(Threat) > w[Brain.P.WinterAt] ? new Trump() : null;
+        double[] threat = v.Lanes.Select(Threat).ToArray();
+        return threat.Max() > w[Brain.P.WinterAt] ? new Trump(ArgMax(threat)) : null;
     }
 
     /// <summary>敵の次の攻撃で失うものの大きさ。首都が近いほど、また前線が薄いほど大きい。</summary>

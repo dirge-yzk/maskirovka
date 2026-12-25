@@ -15,7 +15,8 @@ public sealed class PlayerState
     public bool LastLevy;
     public int Main = -1, Guard = -1; // 伏せた主攻と予備（-1 はなし）
     public bool Planned, Pending;     // このターンに作戦を決めた、結果待ちの作戦がある
-    public bool TrumpUsed, Frozen;    // 切り札を使った、冬将軍で次の自動の戦線が止まる
+    public bool TrumpUsed;            // 切り札を使った
+    public int Frozen = -1;           // 冬将軍で、次の手番の開始時に動かない戦線（-1 はなし）
     public bool[] Signs = new bool[Data.Lanes]; // 相手に見える気配
     public bool CanRecruit => Manpower > 0 || !LastLevy;
     public int Coins => (int)(Hand.Sum(Data.CoinValue) * IncomeScale) + Bonus - Spent;
@@ -339,13 +340,14 @@ public sealed class Game
         Need(Config.Trumps, "切り札は無効です");
         Need(!p.TrumpUsed, "切り札は1試合に1回です");
         Need(Turn >= Config.TrumpFrom, $"切り札は{Config.TrumpFrom}ターン目からです");
+        Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
         if (Current == Nation.Soviet)
         {
-            p.TrumpUsed = Players[(int)Nation.Germany].Frozen = true;
-            Emit(Current, EventKind.TrumpPlayed);
+            p.TrumpUsed = true;
+            Players[(int)Nation.Germany].Frozen = a.Lane;
+            Emit(Current, EventKind.TrumpPlayed, a.Lane);
             return;
         }
-        Need(a.Lane >= 0 && a.Lane < Lanes.Length, "戦線の指定が不正です");
         Need(Lanes[a.Lane].Cells[Lanes[a.Lane].Front(Current)].Unit != null, "前線に部隊がいません");
         Need(Lanes[a.Lane].Owned(Other(Current)) > 1, "敵の首都には電撃戦を仕掛けられません");
         p.TrumpUsed = true;
@@ -400,8 +402,8 @@ public sealed class Game
         Players[(int)s].Bonus = Config.MobilizationCoins * Lanes.Sum(l => l.Owned(s) == 1 ? 2 : l.Owned(s) == 2 ? 1 : 0);
         if (Config.Air) AirPhase(s);
         var p = Players[(int)s];
-        if (!p.Frozen) for (int li = 0; li < Lanes.Length && Winner == null; li++) ResolveLane(s, li);
-        p.Frozen = false; // 冬将軍が止めるのは、この自動の戦線だけ。主攻、攻勢、燃料投入は動く
+        for (int li = 0; li < Lanes.Length && Winner == null; li++) if (li != p.Frozen) ResolveLane(s, li);
+        p.Frozen = -1; // 冬将軍が止めるのは、この自動の戦線だけ。主攻、攻勢、燃料投入は動く
         if (Winner == null) MainAttack(s);
     }
 

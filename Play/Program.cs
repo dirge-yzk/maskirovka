@@ -76,7 +76,7 @@ string Text(GameAction a) => a switch
     Relieve r => $"交代 {Names.Lane(r.Lane)}の前線と後続",
     FuelPush f => $"燃料投入({match.View.FuelCost}) → {Names.Lane(f.Lane)}",
     Plan p => $"作戦 主攻 → {(p.Main < 0 ? "なし" : Names.Lane(p.Main))}",
-    Trump t => $"切り札「{Names.Trump(side)}」{(side == Nation.Germany ? $" → {Names.Lane(t.Lane)}" : "")} … {Names.DescribeTrump(side)}",
+    Trump t => $"切り札「{Names.Trump(side)}」 → {Names.Lane(t.Lane)} … {Names.DescribeTrump(side)}",
     Guard g => $"予備 → {Names.Lane(g.Lane)}",
     _ => "ターン終了"
 };

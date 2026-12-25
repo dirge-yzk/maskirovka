@@ -25,7 +25,7 @@ public static class Names
     public static string Trump(Nation s) => s == Nation.Germany ? "電撃戦" : "冬将軍";
     public static string DescribeTrump(Nation s) => s == Nation.Germany
         ? $"選んだ1本の戦線を、その場で{Data.BlitzMoves}回続けて動かす。敵の首都の手前で止まり、首都だけの戦線には使えない"
-        : "ドイツの次の手番の開始時に、戦線が自動では動かない（主攻、攻勢、燃料投入は動く）";
+        : "選んだ1本の戦線で、次の手番の開始時にドイツ軍が動かない（主攻、攻勢、燃料投入は動く）";
     public static string Of(PlaneType p, Nation s) => (p, s) switch
     {
         (PlaneType.Fighter, Nation.Germany) => "Bf109", (PlaneType.Fighter, _) => "Yak-9",

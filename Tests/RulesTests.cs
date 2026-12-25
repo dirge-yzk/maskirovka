@@ -468,13 +468,14 @@ public class RulesTests
     }
 
     [Fact]
-    public void WinterStopsOnlyTheNextGermanAutomaticMove()
+    public void WinterStopsTheChosenLaneForOneGermanTurn()
     {
         var g = Trumps();
-        Put(g, 0, 3, UnitType.HeavyTank);
+        Put(g, 0, 3, UnitType.HeavyTank); Put(g, 1, 3, UnitType.HeavyTank);
         End(g);
-        g.Apply(new Trump());
+        g.Apply(new Trump(0));
         End(g);
+        Assert.Equal(3, g.Lanes[1].Cells[4].Durability); // ほかの戦線は動く
         Assert.Equal(6, g.Lanes[0].Cells[4].Durability);
         Give(g, Card.Offensive);
         g.Apply(new PlayCard(Card.Offensive, 0)); // 攻勢は動く

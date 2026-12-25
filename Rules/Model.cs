@@ -202,7 +202,7 @@ public enum EventKind
     AttackSign,     // Lane。主攻か囮の気配が見えた。Side は気配を出した側
     MainAttack,     // Lane。主攻が読まれずに成功した。Side は攻めた側
     MainAttackRead, // Lane。主攻が敵の予備に読まれた。Side は読んだ側
-    TrumpPlayed,    // Lane（電撃戦のみ）。Side は切り札を使った側
+    TrumpPlayed,    // Lane。Side は切り札を使った側
     GameWon,        // Side
 }
 
@@ -229,6 +229,6 @@ public sealed record FuelPush(int Lane) : GameAction;
 public sealed record Plan(int Main) : GameAction;
 /// <summary>予備。敵の作戦に備え、主攻が来ると読んだ戦線を伏せて選ぶ。</summary>
 public sealed record Guard(int Lane) : GameAction;
-/// <summary>切り札。1試合に1回、無料。ドイツの電撃戦は Lane の戦線を続けて動かす。ソ連の冬将軍は、敵の次の手番の自動の戦線を止める（Lane は使わない）。</summary>
+/// <summary>切り札。1試合に1回、無料。ドイツの電撃戦は Lane の戦線を続けて動かす。ソ連の冬将軍は、敵の次の手番の開始時に Lane の戦線を止める。</summary>
 public sealed record Trump(int Lane = 0) : GameAction;
 public sealed record EndTurn : GameAction;

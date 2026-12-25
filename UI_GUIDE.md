@@ -45,7 +45,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 | `Relieve(lane)` | 前線とすぐ後ろの部隊を入れ替える |
 | `FuelPush(lane)` | 燃料投入。その戦線をもう一度動かす |
 | `Plan(main)` | 作戦。主攻の戦線（-1 はなし）を伏せて選ぶ。`View.CanPlan` のときだけ使える。囮を作ってから選ぶと、その囮も気配を出す |
-| `Trump(lane)` | 切り札。1試合に1回。`View.TrumpReady` のときだけ使える。ソ連の冬将軍では `lane` を使わない |
+| `Trump(lane)` | 切り札。1試合に1回。`View.TrumpReady` のときだけ使える。`lane` は、電撃戦なら動かす戦線、冬将軍なら止める戦線 |
 | `Guard(lane)` | 敵の作戦への予備を伏せて選ぶ。`View.CanGuard` のときだけ使える |
 | `EndTurn()` | 手番を終える |
 

@@ -84,7 +84,7 @@ public sealed class Match
         if (v.CanGuard)
             for (int m = 0; m < Data.Lanes; m++) all.Add(new Guard(m));
         if (v.TrumpReady)
-            for (int i = 0; i < (v.Me == Nation.Germany ? Data.Lanes : 1); i++) all.Add(new Trump(i));
+            for (int i = 0; i < Data.Lanes; i++) all.Add(new Trump(i));
         all.Add(new EndTurn());
         var why = Game.WhyNot(all);
         return all.Where((_, i) => why[i] == null).ToList();
