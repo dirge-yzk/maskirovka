@@ -561,7 +561,6 @@ public sealed class Game
     {
         var cell = lane.Cells[lane.Front(Other(s))];
         if (cell.Unit is { } foe && cell.Trench && Data.IsFoot(foe.Type) && me.Type == UnitType.Infantry) return;
-        if (Config.DugInGuns && cell is { Trench: true, Unit.Type: UnitType.AntiTank } && me.Type == UnitType.Artillery) return;
         if (cell.Unit is { Type: UnitType.AntiTank } gun && Data.IsTank(me.Type))
         {
             // 待ち伏せ：戦車に攻撃された対戦車砲は、先に撃つ

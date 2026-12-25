@@ -413,8 +413,6 @@ public sealed class Npc(Brain w, int seed)
                 if (l.Cells[l.MyFront] is { Trench: false, Unit.Type: UnitType.Infantry or UnitType.Engineer }
                     && l.Cells[l.EnemyFront].Unit?.Type == UnitType.Infantry && w[Brain.P.TrenchBias] > 0)
                     return new DigTrench(i, l.MyFront);
-                // 砲兵に狙われた対戦車砲を守る
-                if (l.Cells[l.MyFront] is { Trench: false, Unit.Type: UnitType.AntiTank } && Enemies(v, l).Contains(UnitType.Artillery)) return new DigTrench(i, l.MyFront);
             }
 
         if ((Fuel(v, w[Brain.P.FuelFirst]) ?? Air(v)) is { } first) return first;
