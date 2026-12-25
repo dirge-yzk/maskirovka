@@ -506,8 +506,9 @@ public sealed class Game
 
     bool HasTarget(Nation s, Aircraft b)
     {
-        if (b.Zone != Zone.Battlefield) return true;
-        var lane = Lanes[b.Lane]; var foe = Other(s);
+        var foe = Other(s);
+        if (b.Zone != Zone.Battlefield) return Config.RaidCap == 0 || Players[(int)foe].AllCards.Count(c => c == Card.RaidDamage) < Config.RaidCap;
+        var lane = Lanes[b.Lane];
         return lane.Cells[lane.Front(foe)].Unit != null && !(Config.CapitalFlak && lane.Owned(foe) == 1);
     }
 
@@ -560,6 +561,7 @@ public sealed class Game
     {
         var cell = lane.Cells[lane.Front(Other(s))];
         if (cell.Unit is { } foe && cell.Trench && Data.IsFoot(foe.Type) && me.Type == UnitType.Infantry) return;
+        if (Config.DugInGuns && cell is { Trench: true, Unit.Type: UnitType.AntiTank } && me.Type == UnitType.Artillery) return;
         if (cell.Unit is { Type: UnitType.AntiTank } gun && Data.IsTank(me.Type))
         {
             // 待ち伏せ：戦車に攻撃された対戦車砲は、先に撃つ

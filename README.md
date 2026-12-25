@@ -23,6 +23,6 @@ dotnet run --project Sim -c Release -- fog 1000 npc_weights.txt             # �
 dotnet run --project Sim -c Release -- arena 200 重み1 重み2 ...             # 重みどうしの総当たり
 dotnet run --project Sim -c Release -- train 120 出力 npc_weights.txt [see|blind|solo]
 ```
-`train` は時間で打ち切るため、結果は毎回変わる。`see` は霧の透視、`blind` は敵編成の無視、`solo` は比較用（条件そのまま）。`report` と `train` は、`nodecoy` で囮を、`noplan` で作戦を、`nofeint` で気配を、`noopen` で開戦配備を、`noexploit` で戦果拡張を、`nobarrage` で準備砲撃を、`notrump` で切り札を旧ルールに戻せる。`report` に `brief` を付けると、要約だけを出す。
+`train` は時間で打ち切るため、結果は毎回変わる。`see` は霧の透視、`blind` は敵編成の無視、`solo` は比較用（条件そのまま）。`report` と `train` は、`nodecoy` で囮を、`noplan` で作戦を、`nofeint` で気配を、`noopen` で開戦配備を、`noexploit` で戦果拡張を、`nobarrage` で準備砲撃を、`notrump` で切り札を、`nodugin` で塹壕の対戦車砲を、`noraidcap` で空襲の上限を旧ルールに戻せる。`report` に `brief` を付けると、要約だけを出す。
 
 `npc_weights.txt` は `Rules` に組み込まれる。鍛え直したら上書きしてビルドし直す。

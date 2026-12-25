@@ -37,6 +37,8 @@ public sealed class Config
     public bool Opening = true;         // 開戦配備：前線に歩兵、すぐ後ろに Data.OpeningReserve を1体ずつ、並びを伏せて置く
     public bool Exploit = true;         // 戦果拡張：前線の中戦車が攻撃でマスを制圧すると、その戦線がもう一度動く
     public bool Barrage = true;         // 準備砲撃：砲兵が前線の部隊より先に撃つ
+    public bool DugInGuns = true;       // 塹壕の対戦車砲には、砲兵の攻撃が効かない
+    public int RaidCap = 3;             // 相手のデッキの空襲被害がこの枚数なら、本国空襲に出ない（0なら上限なし）
     public bool Trumps = true;          // 切り札：国ごとに違う、1試合に1回の行動
     public int TrumpFrom = 10;          // 切り札を使えるようになるターン
     public bool[] SeesThroughFog = new bool[2]; // 検証専用：霧の価値を測るため

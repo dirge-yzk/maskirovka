@@ -65,6 +65,7 @@ if (match.Game.Over) { /* match.Game.Winner。null なら引き分け */ }
 - 切り札は、自分の分が `View.TrumpLeft`（残っているか）と `View.TrumpFrom`（使えるようになるターン）、敵の分が `View.EnemyTrumpLeft` です。残っている間は警戒が必要なので、両国とも常に見せてください。
 - `Unit.BornTurn` が0の部隊は、開戦配備です。顔ぶれは `Data.OpeningReserve` で公開なので、1体の正体がわかれば残りを絞り込めます。
 - `Landing` は新しい部隊が届くマス、`RailLanding` は鉄道輸送のときに届くマスです（-1 なら空きなし）。
+- `View.EnemyRaids` は敵のデッキにある空襲被害の枚数です。`View.RaidCap` に達している間は、本国空襲に出ません。
 - 敵の航空機は、空域だけが見えます。機種は null、戦線は -1 です。
 
 ## 推理のための情報

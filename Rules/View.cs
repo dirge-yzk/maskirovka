@@ -22,6 +22,8 @@ public sealed class PlayerView
     public required PlaneView[] EnemyPlanes { get; init; } // 空域だけが見え、機種は不明。戦線も不明（-1）
     public required bool Combos { get; init; }
     public required bool Air { get; init; }
+    public required int EnemyRaids { get; init; } // 敵のデッキにある空襲被害の枚数（公開）
+    public required int RaidCap { get; init; }    // この枚数に達していると、本国空襲に出ない（0なら上限なし）
     public required bool PlaneBuilt { get; init; }
     public required bool PlaneMoved { get; init; }
     public required int Actions { get; init; }
@@ -65,6 +67,7 @@ public sealed class PlayerView
             EnemyPurchases = g.Players[(int)foe].Purchases.ToArray(),
             MyPlanes = p.Planes.Select(x => new PlaneView(x.Type, x.Zone, x.Lane)).ToArray(),
             EnemyPlanes = g.Players[(int)foe].Planes.Select(x => new PlaneView(all ? x.Type : null, x.Zone, all ? x.Lane : -1)).ToArray(),
+            EnemyRaids = g.Players[(int)foe].AllCards.Count(c => c == Card.RaidDamage), RaidCap = g.Config.RaidCap,
             Air = g.Config.Air, Combos = g.Config.Combos, PlaneBuilt = p.PlaneBuilt, PlaneMoved = p.PlaneMoved,
             Actions = p.Actions, TrenchDug = p.TrenchDug, Transferred = p.Transferred,
             RailReady = p.RailReady, DiscountReady = p.DiscountReady, HasSpent = p.Spent > 0, Manpower = p.Manpower, CanRecruit = p.CanRecruit, EnemyManpower = g.Players[(int)foe].Manpower,

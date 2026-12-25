@@ -393,7 +393,7 @@ public sealed class Npc(Brain w, int seed)
         if (!v.Air || v.PlaneBuilt || v.MyPlanes.Length >= Data.MaxPlanes) return null;
         var fz = FighterZone(v);
         Zone foeHome = Data.Home(Game.Other(v.Me));
-        bool raid = w[Brain.P.RaidHome] + _rng.NextDouble() - 0.5 > 0 && Planes(v.MyPlanes, foeHome, PlaneType.Bomber) == 0;
+        bool raid = w[Brain.P.RaidHome] + _rng.NextDouble() - 0.5 > 0 && Planes(v.MyPlanes, foeHome, PlaneType.Bomber) == 0 && (v.RaidCap == 0 || v.EnemyRaids < v.RaidCap);
         var bz = raid ? foeHome : Zone.Battlefield;
         double fighter = w[Brain.P.Fighter0] + w[Brain.P.FighterGap] * Gap(v, fz);
         double bomber = w[Brain.P.Bomber0] - w[Brain.P.BomberGap] * (EnemyFighters(v, bz) - Planes(v.MyPlanes, bz, PlaneType.Fighter)) - Planes(v.MyPlanes, bz, PlaneType.Bomber);
@@ -413,6 +413,8 @@ public sealed class Npc(Brain w, int seed)
                 if (l.Cells[l.MyFront] is { Trench: false, Unit.Type: UnitType.Infantry or UnitType.Engineer }
                     && l.Cells[l.EnemyFront].Unit?.Type == UnitType.Infantry && w[Brain.P.TrenchBias] > 0)
                     return new DigTrench(i, l.MyFront);
+                // 砲兵に狙われた対戦車砲を守る
+                if (l.Cells[l.MyFront] is { Trench: false, Unit.Type: UnitType.AntiTank } && Enemies(v, l).Contains(UnitType.Artillery)) return new DigTrench(i, l.MyFront);
             }
 
         if ((Fuel(v, w[Brain.P.FuelFirst]) ?? Air(v)) is { } first) return first;

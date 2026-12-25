@@ -61,7 +61,7 @@ public static class Names
     {
         UnitType.Infantry => "安い前衛。塹壕の歩兵・工兵には効かない",
         UnitType.Engineer => "塹壕を無視し、マスを大きく削る",
-        UnitType.AntiTank => "守り専用。戦車に攻撃されると先に撃つ",
+        UnitType.AntiTank => "守り専用。戦車に攻撃されると先に撃つ。塹壕にいれば砲兵の攻撃を受けない",
         UnitType.Artillery => "前線のすぐ後ろから、前線の部隊より先に撃つ。撃つと公開される",
         UnitType.MediumTank => "戦車以外の味方を追い越す。攻撃でマスを制圧すると、その戦線がもう一度動く",
         UnitType.HeavyTank => "戦車以外の味方を追い越す。頑丈",

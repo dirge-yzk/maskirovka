@@ -436,6 +436,36 @@ public class RulesTests
         Assert.Equal(3, g.Lanes[0].Cells[4].Durability);
     }
 
+    [Theory]
+    [InlineData(true, UnitType.Artillery, true)]
+    [InlineData(false, UnitType.Artillery, false)]
+    [InlineData(true, UnitType.Engineer, false)] // 歩兵や工兵なら、塹壕の対戦車砲も倒せる
+    public void TrenchProtectsAntiTankGunsOnlyFromArtillery(bool trench, UnitType attacker, bool survives)
+    {
+        var g = New();
+        Put(g, 0, attacker == UnitType.Artillery ? 2 : 3, attacker);
+        Put(g, 0, 4, UnitType.AntiTank, trench);
+        Give(g, Card.Offensive);
+        g.Apply(new PlayCard(Card.Offensive, 0));
+        Assert.Equal(survives, g.Lanes[0].Cells[4].Unit != null);
+    }
+
+    [Fact]
+    public void RaidsStopWhileTheEnemyDeckIsFullOfDamage()
+    {
+        var g = New();
+        g.Players[0].Planes.Add(new(PlaneType.Bomber, Zone.SovietHome, 0));
+        g.Players[1].Draw.AddRange(Enumerable.Repeat(Card.RaidDamage, g.Config.RaidCap));
+        End(g, 2);
+        Assert.Single(g.Players[0].Planes); // 出撃せずに残る
+        Assert.Equal(g.Config.RaidCap, PlayerView.Of(g, Nation.Germany).EnemyRaids);
+        g.Players[1].Draw.Remove(Card.RaidDamage);
+        g.Players[1].Discard.Remove(Card.RaidDamage);
+        g.Players[1].Hand.Remove(Card.RaidDamage);
+        End(g, 2);
+        Assert.Empty(g.Players[0].Planes);
+    }
+
     static Game Trumps() { var g = New(); g.Config.TrumpFrom = 1; return g; }
 
     [Fact]
