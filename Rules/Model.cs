@@ -86,7 +86,7 @@ public static class Data
     public static int Cost(PlaneType p) => p == PlaneType.Fighter ? 2 : 3;
     public static int MaxHp(UnitType u) => u switch
     {
-        UnitType.Infantry => 3, UnitType.MediumTank => 3, UnitType.HeavyTank => 6, _ => 1
+        UnitType.Infantry => 3, UnitType.MediumTank => 4, UnitType.HeavyTank => 6, _ => 1
     };
     public static bool IsTank(UnitType u) => u is UnitType.MediumTank or UnitType.HeavyTank;
     public static bool IsFoot(UnitType u) => u is UnitType.Infantry or UnitType.Engineer;
@@ -95,7 +95,7 @@ public static class Data
     {
         UnitType.Infantry => 1,
         UnitType.Engineer => target == null ? 3 : 1,
-        UnitType.AntiTank => target is { } t && IsTank(t) ? 6 : 0, // 守り専用
+        UnitType.AntiTank => target is { } t && IsTank(t) ? 6 : 1,
         UnitType.Artillery => 3,
         UnitType.Decoy => 0,
         _ => 3

@@ -466,6 +466,19 @@ public class RulesTests
         Assert.Empty(g.Players[0].Planes);
     }
 
+    [Fact]
+    public void AntiTankGunsCanBreakAStandoffBetweenGuns()
+    {
+        var g = New();
+        Put(g, 0, 3, UnitType.AntiTank); Put(g, 0, 4, UnitType.AntiTank, trench: true);
+        Give(g, Card.Offensive, Card.Offensive);
+        g.Players[0].Actions = 2;
+        g.Apply(new PlayCard(Card.Offensive, 0));
+        Assert.Null(g.Lanes[0].Cells[4].Unit);
+        g.Apply(new PlayCard(Card.Offensive, 0));
+        Assert.Equal(5, g.Lanes[0].Cells[4].Durability);
+    }
+
     static Game Trumps() { var g = New(); g.Config.TrumpFrom = 1; return g; }
 
     [Fact]
